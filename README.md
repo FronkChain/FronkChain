@@ -12,7 +12,7 @@ Solana, and it runs on the computers of the people who use it. For fun.
 
 1. Download the newest zip from [Releases](https://github.com/FronkChain/FronkChain/releases/latest). Most people want
    `FronkChain-….zip`. The one with **Core** in its name leaves out the games.
-2. Unzip it and open **START HERE.txt**. It works on Windows, Mac, Linux and Android.
+2. Unzip it and follow **[the setup guide](SETUP.md)**. It works on Windows, Mac, Linux and Android.
 3. If a friend invited you, paste their code on the wallet page.
 
 You need [Node.js](https://nodejs.org) 18.17 or newer, and nothing else. There are no other packages.

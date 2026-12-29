@@ -108,7 +108,7 @@ It has been tried on a Galaxy S23 Ultra. iPhones can't run it.
    what's needed, unzips FronkChain and starts it. That takes a few minutes.
    Allow access to files when it asks.
 
-pkg update -y; apt-get full-upgrade -y -o Dpkg::Options::=--force-confold; pkg install -y nodejs-lts unzip && { [ -d ~/storage/downloads ] || termux-setup-storage; until ls ~/storage/downloads >/dev/null 2>&1; do sleep 1; done; cd ~; if [ -d fronkchain/data ]; then echo "FronkChain is here already. To update it, see HowToUpdate.txt"; else Z=$(ls -t ~/storage/downloads/FronkChain-0.16.4[.\ ]*zip | head -1) && unzip -tq "$Z" && unzip -oq "$Z" && cd fronkchain && { termux-wake-lock; node fronk.js; }; fi; }
+pkg update -y; apt-get full-upgrade -y -o Dpkg::Options::=--force-confold; pkg install -y nodejs-lts unzip && { [ -d ~/storage/downloads ] || termux-setup-storage; until ls ~/storage/downloads >/dev/null 2>&1; do sleep 1; done; cd ~; if [ -d fronkchain/data ]; then echo "FronkChain is here already. To update it, see HowToUpdate.txt"; else Z=$(ls -t ~/storage/downloads/FronkChain-[0-9]*zip | grep -v Core | head -1) && unzip -tq "$Z" && unzip -oq "$Z" && cd fronkchain && { termux-wake-lock; node fronk.js; }; fi; }
 
    Or step by step. Type these one at a time, with your zip's name:
 
@@ -116,7 +116,7 @@ pkg update -y; apt-get full-upgrade -y -o Dpkg::Options::=--force-confold; pkg i
       apt full-upgrade
       pkg install nodejs-lts unzip
       termux-setup-storage
-      unzip ~/storage/downloads/FronkChain-0.16.4.zip
+      unzip ~/storage/downloads/FronkChain-0.17.0.zip
       cd ~/fronkchain
       termux-wake-lock
       node fronk.js

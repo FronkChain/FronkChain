@@ -1,0 +1,17 @@
+{
+  "chain": "FronkChain",
+  "version": 2,
+  "founder": "BRrVEbaU35ACU5KzAQWj3EsQtqijRb6rMMwAUP4cg8St",
+  "startRound": "517343",
+  "oreNetwork": "mainnet",
+  "postNetwork": "devnet",
+  "timing": {
+    "standIn": [
+      60,
+      80,
+      100
+    ],
+    "produceBy": 150,
+    "checkBy": 330
+  }
+}

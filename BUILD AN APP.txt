@@ -1,0 +1,138 @@
+BUILD AN APP ON FRONKCHAIN
+==========================
+
+Anybody can put an app on FronkChain: a game, a shop, a tip jar, a lottery.
+Nobody has to approve it. Fronkonomy, with all of its games, is an app too,
+and follows the same rules as yours.
+
+
+WHAT AN APP IS
+--------------
+
+It has two halves:
+
+   The rules    A small program that lives on the chain. It can hold FRONK,
+                take payments, pay people, remember things, and use ORE's
+                random number. Every node runs it and gets the same result,
+                so nobody has to trust you.
+
+   The pages    Your own website, wherever you like, as big as you like.
+                They don't go into FronkChain. People visit your site and
+                approve every payment in their own wallet.
+
+Maybe you don't need the first half. A website that only wants to be paid in
+FRONK, or to know somebody's address, works without putting anything on the
+chain: see "Only want payments?" below.
+
+
+TRY IT IN TEN MINUTES
+---------------------
+
+You need Node.js 22 or newer from https://nodejs.org, and this folder.
+
+1. Open a terminal in the "builders" folder and type these one at a time:
+
+      npm install
+      npm run build
+      npm test
+
+   That turns the two example apps into programs and tries them out on a
+   pretend chain in memory.
+
+2. In the main folder, start a practice chain with made-up FRONK:
+
+      node fronk.js demo --core --site 4050 --app 1
+
+3. Wait for a few blocks. Then, in a second window in the main folder:
+
+      node fronk.js publish builders/out/guestbook.wasm updatable
+      node fronk.js apps
+      node builders/serve.mjs
+
+   The second line shows your app and its number, about a minute later.
+
+4. Open http://localhost:4060, connect, and sign the guest book.
+
+
+MAKE YOUR OWN
+-------------
+
+   builders/README.md            the whole guide: everything an app can do,
+                                 and the mistakes to avoid
+   builders/apps/guestbook.ts    the smallest useful app. Start from this one
+   builders/apps/pond.ts         a small game with a pot, luck and a winner
+   builders/site                 an example website, ready to copy
+   builders/test                 how to test an app
+   fronkonomy                    the biggest example: every game in Fronkonomy
+                                 (only in the Suite download)
+
+Apps are written in AssemblyScript, which looks like TypeScript. Other
+languages work too, if they make WebAssembly without decimal numbers.
+
+
+WHAT IT COSTS
+-------------
+
+   Using an app              0.01 FRONK, like any other transaction. A call
+                             that does very much costs a little more.
+   Putting it on the chain   0.001 FRONK for each byte, after squeezing.
+                             The guest book costs about 1 FRONK.
+   Remembering things        Free, but the app has to hold 0.0002 FRONK for
+                             each byte. It gets that back when it forgets.
+
+The rules can be up to 256 KB. For comparison: all of Fronkonomy, with
+fishing, the farm, the battle, the market, the forum, the wall and the ranch,
+is 74 KB. Your website has no limit, because it isn't on the chain.
+
+
+FIXED OR UPDATABLE
+------------------
+
+You choose when you publish, and everybody can see which it is.
+
+   fixed        Nobody can ever change it. Not you either, not even to
+                repair a mistake.
+   updatable    You can change it. An update counts about a day after you
+                publish it, so people can leave first if they don't like it.
+                You can also pause it for up to three days if something goes
+                wrong. An update that's on its way still counts on its day, so
+                it can repair the app during the pause. People can't leave
+                meanwhile, and FronkChain tells them that before they use it.
+
+
+ONLY WANT PAYMENTS?
+-------------------
+
+Copy builders/site/fronk-site.js next to your page. It can ask somebody for
+their address and for a payment:
+
+      const fronk = new Fronk({});
+      fronk.connect();                    asks for their address
+      fronk.pay('YOUR ADDRESS', 5);       asks for 5 FRONK
+
+Each of these opens their own FronkChain. There they see who gets how much,
+and say yes or no. Then they come back to your page.
+
+Check that the payment really arrived before you hand anything over. Coming
+back to your page proves nothing, because anybody can type that link. Your
+own FronkChain shows what you received. People who only have a Solana wallet
+can use apps, but not this simple kind of payment yet.
+
+
+SIX THINGS TO REMEMBER
+----------------------
+
+   - Everything in an app is public, also what people send it.
+   - Use random() for luck, and nothing else. Take the bet first and decide
+     later.
+   - An address on your website proves nothing. Only the app knows for sure
+     who somebody is.
+   - Whatever anybody can add to for very little, somebody will fill up. Put
+     a limit or a price on it.
+   - Asking another app something costs one step for each byte of that app's
+     program, besides what its answer takes.
+   - Never put your "data" folder on a server together with your website, and
+     never make port 4040 reachable from outside. That's your own wallet.
+
+It's a toy, and FRONK is not worth money. If you do put a lot of other
+people's things in an app, let somebody else read it first.

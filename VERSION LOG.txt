@@ -1,0 +1,1121 @@
+FRONKCHAIN VERSION LOG
+======================
+
+Newest first. "Everyone must update" means the chain's rules change: a computer
+still on an older version will end up with different balances from everyone else.
+
+
+0.17.0  -  28 December 2026  -  Everyone must update before block 7,400
+----------------------------------------
+
+  Nothing starts over. The new rules begin at block 7,400, around
+  23:30 UTC on Tuesday 29 December.
+
+  ORE Party
+  - FRONK mined by a party on ORE Party now goes to the people who own its shares,
+    every round, just as if they had mined it themselves. With 3 of 100 shares you
+    get 3% of what the party mines, and the bonus on top if your mining is linked.
+  - What counts is who owned a share when the round was mined. Selling it later
+    changes nothing about what you already earned.
+  - There's nothing to do for it. FRONK that had piled up for a party goes to its
+    owners once, when its list of owners first comes in.
+
+  Ready for many more people
+  - Joining stays quick with 100,000 players, because nodes share the work of
+    posting copies of the ledger.
+  - The games can do about twice as much in each block.
+  - Actions you send right after each other share one post, which saves postage.
+
+  Inviting friends
+  - Wallet has a new tab, Invite. Pick how much FRONK to give, up to 100, and you
+    get a message to send: where to download FronkChain, and a code. Your friend
+    pastes the code and the FRONK are theirs.
+  - Until somebody uses the code you can take the FRONK back at any time.
+  - A code is like cash. Whoever uses it first gets the FRONK, so send it to one
+    person, in private.
+
+  Updates and fuel
+  - When a new version is out, the notice has a Download button. It always goes to
+    our own page on GitHub, which is part of the program and never of the notice.
+  - Drop the zip on the notice and it tells you whether it's the real one.
+  - Settings shows your node's fuel, the test SOL it posts with: how much is left,
+    how much it uses in a day, and how long it lasts.
+
+  Safety, after a review of all of this
+  - A node looks more closely at ledgers and copies that it gets from others, and one
+    bad checkpoint no longer keeps it from finding the good ones.
+  - The page that asks before a website may use an app now shows what is said to the
+    app, and that its author can pause it.
+  - Apps can no longer keep nodes busy, or fill up their memory, for next to nothing.
+  - Somebody guessing codes on your computer can't lock you out of your own page.
+
+  Fixed
+  - Fishing: "Tell me about" now counts for the bell too. Before, it listed every rare
+    catch, also if you had picked epic or better.
+  - Mining and Parties: after looking up somebody else's address, a button takes you
+    back to your own.
+  - Ranch: the menu no longer says a fronkling is rested or bored while it trains, or
+    while something you ordered for it is still on its way.
+  - Ranch: you can order several things right after each other, and the page now shows
+    what's on its way and in which order. What can't follow, like a meal after bedtime,
+    is switched off.
+  - Buttons that should be off no longer come back on for a moment after an order.
+  - Eggs that a fronkling left behind are easier to tell apart.
+  - Fronk's kitchen: the lists for fish and crops no longer cut off their text.
+  - Pressing a copy button twice no longer leaves it saying "Copied".
+  - The bell says when the hat auction ends in 15 minutes, with the highest bid, and has
+    a quick bid button if that bid isn't yours.
+  - Link mining: once you're linked, it only says to which node. Press Switch to pick
+    another. It also says when a node isn't in the list because it already works for
+    another miner, and can remove that link.
+  - Miner chat: after your phone slept or changed networks, new messages show up right
+    away. Before, that could take minutes.
+  - Miner chat: the reactions under a message close when you go somewhere else.
+  - Mining on a phone: your autominer comes before your own mining.
+
+  With the next games update after it
+  - 26 new monsters in the battle, with 104 new moves.
+  - The board of 25 keeps changing. Once a monster comes in to fight, another one
+    from the pool takes over its tile. The longer one has waited in the pool, the
+    better its chance. Whoever faints goes to the back.
+  - Very lopsided matchups are a little less lopsided.
+  - Ten people share the pot at the end of a season instead of three, in fishing,
+    on the farm and on the ranch: 25% for the first, then 18%, 13%, 10%, 8%, 7%,
+    6%, 5%, 4% and 4%.
+
+  Also in the battle
+  - A Monster index shows everybody you've met, with their moves and how each move
+    lies on ORE's board. Those you haven't met yet are only shadows.
+
+  For people who build apps
+  - An author can pause an updatable app right away if something goes wrong, for up
+    to three days: in Settings under Your apps, or with: pause <app number>. A fix
+    still takes its day. Apps that are fixed forever can't be paused.
+
+
+0.16.5  -  28 December 2026  -  Optional
+----------------------------------------
+
+  Nothing about the chain's rules changes, so it works alongside 0.16.0 to 0.16.4.
+
+  With the next games update, on top of what 0.16.4 brought:
+  - The battle has a pot. 30% of every move goes in, every move is a ticket, and one
+    ticket wins it all at 0:00 UTC. The other 70% is destroyed.
+  - In the pond, a cast without bait costs 0.1 FRONK instead of 0.25. Its fish bring
+    two fifths of the points.
+  - Composting an epic fish gives plants three quarters of the water they need, and a
+    legendary one or better all of it. A rare one still gives half.
+  - A wild egg you have no pen for can go back to the wild, for five seeds.
+
+  And right away:
+  - Fishing: "Tell me about" has a new choice, finished runs only. No more news of
+    single catches, just how the run went when it's done.
+  - A sleeping fronkling can't be fed any more. Wake it up first. For
+    everybody else that starts with the next games update.
+  - The dot for an egg that wants to hatch goes away once you've seen your eggs.
+  - The address box for sending has an X that empties it.
+  - Farm: one press now harvests and plants all your fields. The marked plots of the
+    field you're looking at get the crop, and so do the ones you harvest elsewhere.
+  - Farm: no more "not enough FRONK" when you do have enough for what the button says.
+  - Ranch: choosing a warm meal no longer folds up and starts over by itself.
+  - Ranch: under the training you see what your fronkling has been up to. What it ate,
+    how its training went, when it slept, over the last two days.
+  - When ORE's Motherlode hits, you get a pop-up. If you were mining that round, with
+    ORE's autominer or by hand, it says whether you hit it and how much ORE is yours,
+    and the bell keeps it.
+  - Installing on an Android phone for the first time works again. Termux had
+    changed, and Node.js stopped with "libcrypto.so.4 not found".
+
+0.16.4  -  28 December 2026  -  Optional
+----------------------------------------
+
+  Nothing about the chain's rules changes, so it works alongside 0.16.0 to 0.16.3.
+
+  The farm gets a lot to do. This part opens with the next games update, and then
+  you need this version to see it:
+  - Orders: three every day, made for your level, like 40 carrots or a few sardines.
+    They pay experience, tickets for the harvest pot, and seeds.
+  - The town's goal: a new one every week that everybody fills together. On the way
+    it rains on every farm three times.
+  - Neighbors: water somebody's farm once a day, and yours gets the same.
+  - Stars: every crop you ever harvested counts towards three stars for its kind.
+    Each one makes golden ones likelier. What you harvested before counts as carrots.
+  - The compost heap: throw on any number of plain crops and small fish, and half of
+    the water in them goes to what's growing.
+  - Decorations for your farm, from a scarecrow to a statue of Fronk.
+  - When ORE's Motherlode hits, every drill on the Ranch works out.
+
+  Mining
+  - What you put in this round and how many rounds your autominer has left are right
+    above the tiles. Your tiles have a blue outline, and the winning one turns blue.
+  - Refined ORE is up to date. It used to miss what came in since you last mined.
+
+  Fronk
+  - While somebody cooks for him or feeds him, the page says who. Nobody else has to
+    do it too, and the light in the menu goes out. If he's still hungry after that,
+    it comes back. It also stays off while you were the last one to feed him.
+
+  Fishing
+  - Cast right after buying bait or a rod, and your line waits until they're in a
+    block, then goes in by itself. With a connected browser wallet, the button waits.
+
+  Easier to start
+  - No Node.js yet? On Windows and Mac the start file offers to install it.
+  - On Android, one line sets everything up. It's in START HERE.txt.
+
+  Fixed
+  - In the miner chat, tapping a quoted message no longer opens a second row of
+    reactions.
+  - Long names in the news no longer push the number to the next line.
+  - The leaderboard no longer has a box around "online" next to a name.
+  - The sticker button there turns gray again when you close the stickers.
+  - The notifications open at the newest one each time.
+  - Tapping a fronkling in the middle of an animation, or leaving the page and
+    coming back, no longer mixes it up.
+
+
+0.16.3  -  27 December 2026  -  Optional
+----------------------------------------
+
+  Nothing about the chain's rules changes, so it works alongside 0.16.0 to 0.16.2.
+
+  New
+  - Fronklings move: they jump when they're overjoyed, sleep under a blanket, take
+    their temperature when they have a cold, munch, sweat in training, and dream of
+    their favorite food when they're hungry. They yawn, stretch, nod, celebrate
+    a win once you've watched it, and break out of their egg. Tap one and see.
+  - The battle comes alive: monsters lunge, throw sparks and bubbles, shake when
+    they're hit and topple over. You can watch the last move again. Burns, shields,
+    tailwinds and the rest show on the monsters themselves, with a label under
+    each that says what it does.
+  - Notifications have a link to where they happened, like the hat auction when
+    somebody outbids you. There you can also bid the least possible right away.
+  - What food adds to a number is spelled out: +12% from food = 101.
+
+  Fixed
+  - The Ranch says "Training..." until a drill's result is in, and the next one can
+    only start after that, so nobody pays for several by accident.
+  - The activity list said you planted and paid for too many crops. It also counted
+    those that might get ripe on the way, though their FRONK came straight back.
+
+  Safer
+  - On the test network, a node that missed a required update pauses by itself, so
+    it can't split the chain. Update it and it goes on.
+  - A reminder to set a password once a wallet holds FRONK.
+  - For builders: the door your website uses only opens to websites you name with
+    --from. See builders/README.md.
+
+
+0.16.2  -  27 December 2026  -  Optional
+----------------------------------------
+
+  Nothing about the chain's rules changes, so it works alongside 0.16.0 and 0.16.1.
+
+  New
+  - Your Hard Hats from the Hard Hat Collection have a place of their own on the
+    Parties page, each with its picture and number.
+
+  Fixed
+  - The wallet you picked stays picked. A Solana wallet that connects or wakes up
+    no longer takes its place, and FronkChain remembers your choice.
+  - On a phone, the menu at the bottom comes back after you put the keyboard away
+    in the chat.
+  - The chat stays where you're reading when you scroll up. A round button takes
+    you back to the newest message, and shows a dot when there's a new one.
+  - The newspaper stays on the day you're reading, and "Later edition" opens
+    today's.
+
+  Safer
+  - New passwords have at least 10 characters, the same as backups.
+
+
+0.16.1  -  27 December 2026  -  Optional
+----------------------------------------
+
+  Nothing about the chain's rules changes, so it works alongside 0.16.0.
+
+  Connect your Solana wallet
+  - One connection now does four things: link your mining for bonus FRONK, show
+    your ORE mining, show your parties, and let you join the miner chat.
+  - Every "Connect Solana Wallet" button opens the same window, which says what
+    it's for and lists the wallets in your browser.
+  - You only ever sign plain messages. FronkChain can't move your SOL or ORE,
+    and never needs your seed phrase.
+
+  Mining
+  - The live ORE round: the SOL and miners on each tile, which tiles pay one
+    miner and which ones everybody shares, the Motherlode, and the time left.
+  - Your tiles, the ORE you can collect, what your last rounds cost and won,
+    and the FRONK they earned.
+  - Your ORE autominer: how much SOL it has left, about how long that lasts,
+    and which tiles it plays.
+  - It only shows things. Mining itself still happens on ore.com. You can also
+    look up any address without connecting.
+
+  Parties
+  - See your ORE Party shares and your part of the SOL and ORE, every party's
+    rounds and owners, and which ones still sell shares. Buying happens on
+    ore.party. Thanks to its maker for letting us show it.
+
+  Miner chat
+  - The chat from ore.com, with people's names and pictures. On a computer it's
+    a panel that stays open while you play. On a phone it's a page.
+  - Sign in with one message to write, reply, react and send ORE's stickers.
+  - The chat and the parties are off until you turn them on, because those
+    websites then see your internet address, like any website you visit.
+
+  On a phone
+  - The tabs are now Wallet, Explorer, Play, Social and ORE. Chat, Forum and
+    News are together under Social, which shows a dot when any of them has
+    something new.
+  - On Android you can connect from Chrome: choose "Wallet app on this phone",
+    and it opens Phantom, Solflare or another wallet app to approve. On an iPhone,
+    open the page in your wallet's own browser.
+
+  Fishing
+  - Up to 300 casts in a row with one signature. They're paid ahead, with the
+    usual 0.01 fee for each, and go on by themselves even while your computer is
+    off. Stop at any time and get back what wasn't used. This opens for everybody
+    about a day after the founder publishes the update for the games.
+
+  Lighter and faster
+  - Two computers hardly ever make the same block twice any more, which saves
+    test SOL.
+  - Pages stay quick with thousands of people playing.
+  - Fixed: on a slow connection FronkChain could stop right after starting, with
+    "Cannot mix BigInt and other types".
+
+  Also new
+  - It's clearer when mined FRONK that nobody claims expires: 10,000 blocks'
+    worth at a time, the oldest first.
+  - Update notices can show the SHA-256 of the Core zip as well.
+  - Long names fit in the list of recent blocks.
+  - On a phone, notifications no longer open behind the list of games, and you can
+    swipe messages away.
+  - The warning that your node and the network disagree goes away by itself once
+    the lockers agree with your node again.
+
+
+0.16.0  -  27 December 2026  -  EVERYONE MUST UPDATE before block 5,200
+-----------------------------------------------------------------------
+
+  Block 5,200 comes about 23:45 UTC on 27 December.
+
+  Nothing is reset. In that block all the games move out of the chain and into an
+  app. Your FRONK, name, fish, farm, hats, achievements and posts come along.
+
+  Apps
+  - Anybody can put an app on FronkChain: a game, a shop, a lottery. Nobody has
+    to approve it. BUILD AN APP.txt shows how, and the "builders" folder has
+    everything for it: a guide, two example apps and an example website.
+  - An app's rules can be up to 256 KB. Its website can be as big as you like.
+  - Its author chooses: fixed forever, or updatable with a day's notice.
+  - Websites can ask for a payment. You see who gets what in your own wallet
+    and say yes or no, each time.
+  - Fronkonomy is an app itself now, by the same rules as everybody's. Fishing,
+    farm, kitchen, battle, market, hats, forum and wall work as before.
+
+  The Ranch
+  - Raise fronklings. They hatch out of eggs, and the square ORE lands on
+    decides what comes out. Hundreds of millions of looks.
+  - What you feed them shows: peppers bring out horns, moonmelons wings,
+    fish from the Trench make them glow. It fades when they go without.
+    A shiny fish makes a fronkling shiny.
+  - Train six skills, play with them, and look after their mood.
+  - Put one to bed and it gets its energy back faster. A warm meal from your
+    kitchen helps too, once a day.
+  - Work one while it's worn out, or let it go hungry or sad for days, and it
+    can fall ill. You can cook medicine, but you have to find out the recipe.
+  - Everything there goes by blocks: a day is 1,108 of them.
+  - Races every three hours, over land, water, rock and air. You get a message
+    before the start, and watch it from the side as they go along.
+  - The arena: plan six moves, find out against whom, and watch the fight.
+  - They live for thirty days. One that was fond of you leaves an egg that takes
+    after it. Those eggs can be sold on the market, with the whole family on
+    show.
+  - A cup for the best ranches each season, notifications, a card in the paper,
+    and the terminal command: ranch
+
+  Fishing
+  - Six new creatures: Glass Shrimp, Mudclaw Crab, Lake Nautilus, Inkwell
+    Octopus, Velvet Squid and Moon Jelly. Each has a shiny version.
+  - Rarely, there's an egg on your hook.
+  - From block 5,200 the best fish are much rarer. Whoever fished all day could
+    have every kind in two days. Now that takes about ten. What you've caught
+    stays yours.
+
+  Two downloads
+  - Suite: everything.
+  - Core: only the chain, the wallet and the explorer, for people who just want
+    to run a node or use other people's apps.
+
+  Questions like 'Buy this?' are our own windows now, not the browser's.
+
+  Good to know
+  - The founder's wallet gives the app about 71 FRONK, which it has to hold for
+    everything it keeps.
+  - Changes to the games come through the chain by themselves from now on, about
+    a day after they're announced.
+
+  Also new
+  - Catches up about twice as fast after missing rounds of ORE, so a node that
+    fell behind misses fewer checkpoints. One that's far behind no longer
+    spends minutes on rounds it's about to skip.
+  - With more than one wallet, every message says which of them it's about.
+  - Your last catch stays on show for ten seconds while you're casting on
+    automatic, and is listed below that afterwards.
+  - Fixed: the fishing page kept jumping back to 'My catches'.
+  - Put on your hats from the settings, next to the icons, or from the Hats tab
+    of your own profile. The message that you won one has a button for it too.
+  - Friendlier messages after you do something: 'Honey Glow is in! Block 4,926
+    decides how it goes' instead of 'Your move is on Solana'.
+  - The hat you wear shows next to the big name on your profile.
+  - Explorer: a block shows who won the harvest pot, the farm's season pot and
+    the daily hat, and what was sold and which golden crops were grown. Until
+    now only the fishing pots were listed.
+  - Forum: shows your balance and lets you pick which wallet you're posting as,
+    in the same place as on the other pages.
+  - Fishing: the picture is no longer cut off on tall screens and at some zoom
+    levels.
+  - Settings: "Solana servers" lets you add a server (RPC) of your own, for people
+    who run several devices. It's tested first, and the public one stays as backup.
+  - Blocks show up sooner: about 5 seconds after ORE's round resets, where it
+    could take 10 to 25. Filling in older blocks no longer slows this down.
+  - The clock for the next block could be a minute off for a while after
+    starting FronkChain. Fixed.
+  - News: The Daily Fronk is easier to read. The day's numbers are at the top,
+    with how much FRONK was burned and by what, then the winners, then short
+    sections with the facts in rows.
+  - News: more can make the front page, such as shiny fish, golden crops, hats,
+    big sales and the Motherlode in battle, and the next two stories are shown
+    under the main one.
+  - All 30 fish are redrawn: each kind has a shape, fins and a pattern of its
+    own. Every shiny one has its own colors too, instead of the same pink and
+    gold for all of them.
+  - Explorer: "Show daily close blocks" lists only the blocks that ended a day,
+    with who won the pots and the daily hat. Light nodes keep the last seven,
+    and nodes with the full history have all of them.
+
+
+0.15.0  -  26 December 2026  -  EVERYONE MUST UPDATE before block 4,900
+-------------------------------------------------------------------------
+
+  From block 4,900, about 17:30 UTC on 27 December:
+
+  Market
+  - Make an offer for less than somebody asks. Your FRONK is set aside until
+    they accept, and comes back if you take the offer back, somebody else
+    gets it, or after three days. Offers for your things, and those you made,
+    have a tab of their own.
+
+  Fishing
+  - Your tank holds 50 trophies instead of 20.
+  - Fish you bought count as your own now when the tank is full. Until now
+    they had to make room first. Those you bought before count too.
+  - Release: let a trophy go to make room.
+  - Shiny fish: when ORE's Motherlode hits and the winning tile is the very
+    square you picked, your catch is shiny. Every kind of fish has a shiny
+    form. It's marked with its ORE round, takes no room in your tank, and is
+    never pushed out.
+  - Hold up to 500 of each bait. You can still buy up to 100 at a time.
+
+  Battle
+  - A side that doesn't move has half an hour instead of two hours before its
+    monster goes by itself.
+  - Voltick's Siphon is called Short Circuit now, because it steals boosts
+    and not health.
+
+  Farm
+  - Plots that get ripe while your seeds are on their way are planted again
+    too. If they don't get ripe, they're left alone and cost nothing.
+
+  For all of it
+  - When ORE's Motherlode hits, about twice a day, that round goes well for
+    everybody: battle moves are critical hits, casts count as if ORE landed
+    on your square, it rains on every plot, no meal burns, and a dish Fronk
+    craves is sure to get a blessing.
+  - Moves and casts count until 8 seconds before ORE closes, about 57 seconds
+    into a round instead of 40.
+
+  Running a node
+  - A nap no longer makes you sit out, as long as the others could still agree
+    on the checkpoint without you.
+  - Checkpoints take about half the space on Solana.
+  - Hardware wallets such as Ledger can sign, in wallets that support Solana's
+    standard for signing messages. Phantom doesn't yet.
+
+  Right after updating:
+  - Farm: when more crops get ripe while your seeds are on their way, their
+    plots end up empty. Until block 4,900 the farm tells you, with a button to
+    plant them. After that it's no longer needed.
+  - 'Sell it' in your barn opens the box for the price again.
+  - When ORE's Motherlode hits, the clock turns gold: Hit!, how much ORE it paid
+    and the winning tile.
+  - Farm: better times. Each crop shows when half a field is ripe, and below it
+    says when the first and the last ones usually are.
+  - The clock shows the winning tile about a second or two after ORE's betting
+    closes, instead of 15 or more. Your node gets it from ORE's server, checks
+    it against what ORE wrote on Solana, and only uses it for the clock.
+  - The ORE clock is more accurate. It could show up to 8 seconds too many,
+    because it went by how fast Solana was in the last few seconds.
+  - The ORE clock stays with a round until its winning tile has been shown, and
+    the tile shows sooner. Before, the next round had already started.
+
+
+0.14.2  -  26 December 2026  -  optional, works together with 0.14.0 and 0.14.1
+-------------------------------------------------------------------------------
+
+  Updating is a good idea: it fixes a page that could stay empty. The chain's
+  rules are the same as in 0.14.0.
+
+  Fixed:
+  - The History tab on a profile stayed empty, and the activity list could stop
+    working, for anybody who was outbid, sold something or won a harvest or farm
+    pot.
+  - The battle dot stayed on when you have a wallet on each side. It now
+    follows the wallet you play as, and goes out once your side has a move in.
+  - Battle: when a move does damage and heals, it says both.
+  - Notifications: no more sideways scroll bar, and nothing shines through.
+  - Pointing at the line under an ORE name says it's an ORE name, too.
+  - Settings: the outline around your chosen icon is no longer cut off.
+
+  Market and hats:
+  - Market: something you buy stays in view as "Buying..." until it is in a
+    block. Then a message says it is yours and where it is. It shows under Sold
+    lately as confirming, too. If somebody was faster, the page says so.
+  - Market: "Sell something" is now "My items", with a picture of everything you
+    can sell. Sell asks for a price and shows what you would get. After that the
+    item says what it's listed for.
+  - Market: your own listings show what you asked and what you get. The badge
+    next to a seller's name is small again.
+  - The hat auction lists the bids so far, and says so right away when somebody
+    is outbidding you. The notification still comes once that bid is in a block.
+  - Quick bid: one button for the lowest bid you can make on the hat.
+  - Activity: a bid that came back has its own line. Bids on one hat are
+    together, with what they cost you in the end. Market sales and the harvest
+    and farm pots you win are listed too.
+
+  Messages and lights:
+  - Battle: a message and a notification when it's your side's turn, in the same
+    block as the dot in the menu. It says what the other side just did.
+  - Fishing: choose which catches light the dot and pop up: every one, rare or
+    better, or epic or better.
+  - When the fishing dot is on, the page opens on My catches and what you caught
+    flashes. On a phone it scrolls there, too.
+  - Casts in a row tell you when they're done, or why they stopped: a pop-up, a
+    notification and the fishing dot.
+  - The farm's dot comes on when three more crops are ripe, not five, or all
+    you planted. The menu says how many there are.
+  - Wall: the menu lights up and counts the squares others painted since you last
+    looked. They blink when you open the wall, and it says who painted them. A
+    notification tells you when somebody paints over yours.
+  - Terminal: 'bell' shows market, farm and hat notices too.
+
+  Pages:
+  - The ORE clock flashes the winning tile for a few seconds after each round.
+    On a phone the two clocks are rings now, on one line, so there's more room.
+    When you scroll down, the rings stay in the bar at the top.
+    With the sidebar folded, the ring turns into a blue tile with its number.
+  - Fishing records are a wall of pictures now, with the weight and who caught it.
+  - My catches: every cast says which square ORE hit and which one you had.
+  - Fishing on a phone: worms and lures have a full line, with the buttons below.
+  - Forum: the founder can pin one topic. It stays on top for everybody, with a
+    pin. Open a topic and press Pin for everybody.
+  - The explorer opens on the newest block, and stays on it until you pick another.
+  - Cooking always says what it costs, also while Fronk is full.
+
+
+0.14.1  -  26 December 2026  -  optional, works together with 0.14.0
+--------------------------------------------------------------------
+
+  A new look, and security fixes, so updating is a good idea. The chain's rules
+  are the same as in 0.14.0.
+
+  The new look:
+  - A sidebar with every page. It folds down to its icons, and the two progress
+    bars become rings. On a phone, there's a bar at the bottom instead.
+  - Fronk, Farm, Fishing, Battle, Market and Wall sit together under Play.
+  - Wide screens show more side by side. Pictures keep their size.
+  - Tabs, switches, buttons and lists look and work the same way everywhere.
+  - Copper means you can press it. Blue is only for ORE.
+  - Wallet: your activity is sorted by day, with repeats on one line. It goes
+    back to block 1 if you keep the full history.
+  - Forum: the topics, and next to them the one you're reading. Everybody has a
+    small pixel face, made from their address.
+  - Explorer: the block list has room for names.
+  - The line with things to do is gone. The dots in the menu show them.
+
+  ORE names:
+  - Miners without a FronkChain name show the name they picked on ore.com, with
+    an asterisk. Point at it to see what it is. Profiles say it too.
+  - Your node looks these up at ore.com, slowly and only by public address. You
+    can turn it off in the settings, under ORE names. They are only for looks,
+    and nothing can be sent to one.
+
+  Fishing and battle:
+  - While you have casts to come, the page says where you're fishing, and the
+    place, square and bait stay locked until they're done. A notice says so,
+    with a button to stop casting. You can still buy bait.
+  - Buying bait: a Max button fills in as many as you can still take, up to 100.
+  - The picture no longer jumps to another place between casts.
+  - Fish you haven't caught line up with the ones you have.
+  - Battle: when teammates pick a move in the same turn, the page says that ORE
+    chooses one of them, and how likely yours is. Being first doesn't matter.
+
+  Profiles:
+  - A button at the top, next to the bell, opens your own from any page.
+  - They have tabs: FRONK, Activities, Achievements, Hats and History. You can
+    claim or change your public name on your own, and switch between your
+    wallets there if you have more than one.
+  - With a single wallet, the activities no longer ask which one is playing.
+  - Settings, Icon next to your name: every icon you have says how you got it.
+
+  Security and the rest:
+  - A review of the whole program, with fixes that make nodes harder to disturb.
+  - The browser only runs FronkChain's own scripts on this page, and an action
+    is checked the way others will read it before it's sent.
+  - Wrong passwords: ten a minute at most.
+  - The page no longer shows technical error messages.
+  - The node says so if your Node.js no longer gets security fixes.
+  - Nodes ask the faucet for more test SOL below 0.05 instead of 0.02.
+  - Installed on a phone, the bars above and below match the page's colors.
+    Remove the app and install it again if they don't change by themselves.
+
+
+0.14.0.1  -  25 December 2026  -  optional, works together with 0.14.0
+----------------------------------------------------------------------
+
+  - On screens between a phone and a wide desktop, such as an upright monitor,
+    the menu gets its own row, so every tab shows.
+  - A long status message wraps instead of pushing the last tabs out of view.
+  - The wall's color buttons are smaller on those screens.
+
+
+0.14.0  -  26 December 2026  -  EVERYONE MUST UPDATE before block 3,800
+------------------------------------------------------------------------
+
+  The battle, from block 3,800:
+  - 25 monsters, one for every tile of ORE's board. When one faints, the tile
+    ORE lands on next picks who comes in. Either side can get any of them.
+  - ORE's board decides every move, too. Each move lights up some tiles. If
+    ORE lands on a lit one it's a full hit, and anywhere else a weak one or a
+    miss.
+  - 100 moves, four for each monster, and many monsters have a trick.
+  - Every monster has two types. They decide how well it does against the
+    other one, and so how many tiles light up.
+  - The winner stays in with the health it has left. The new one moves first.
+  - A move costs 1 FRONK instead of 5.
+  - Knockouts and records stay. A move sent right at the switch might not
+    count. Then it costs nothing.
+
+  The Fronkonomy, from block 3,800:
+  - Fronk Farm. Plant carrots, potatoes, corn and more. Every round it rains on
+    the tile ORE lands on. Pick what's ripe whenever you like. It waits for you.
+  - Farming levels, from 1 to 99. Higher levels open new crops, and from level
+    20 you can rent more fields. Now and then a crop comes up golden.
+  - Seeds fill a pot for farmers: one part goes out every day, one every season.
+  - The kitchen, on Fronk's page. Cook your fish and vegetables for him. Better
+    ingredients fill him up more. Each day he craves something, and a meal he
+    craves gives your team a chance of a blessing in the battle.
+  - The market. Players sell rare fish, rare crops and hats to each other. The
+    buyer and the seller each pay 5%, and that is destroyed. A fish you bought
+    says so, and doesn't count as your own catch.
+  - A hat every day. ORE's number puts it together, and no two are the same.
+    The auction closes at 0:00 UTC and the next one opens right away.
+    The highest bid gets it and is destroyed. Everybody else gets theirs back.
+    Fronk tries on the hat of the day, and one you own shows on your profile.
+  - A battle move sometimes turns up bait or seeds.
+  - Leftover crops and fish make compost, which counts as rain for a field.
+
+  Days, from block 3,800:
+  - A day starts at 0:00 UTC, for everything: the fishing and farming pots, the
+    weather, Fronk's cravings and the hat auction. A season is 30 of those days.
+    The old fishing day ends with block 3,800, and its pot goes out then. The
+    first new day is a short one, until 0:00 UTC.
+
+  Also from block 3,800:
+  - Claiming a public name costs 5 FRONK instead of 1. Names you already have
+    stay yours.
+  - Painting over somebody else's square always costs at least 0.1 FRONK. It
+    used to go back to 0.05 after a day.
+  - Fishing: every place is harder to complete than the one before it. The best
+    fish of the River and the Trench bite less often and are worth more. The
+    rarest catches are rarer everywhere.
+  - Each block's fingerprint covers every detail of it, and stays quick to work
+    out however many accounts there are.
+
+  As soon as you update:
+  - Battle, Fishing, the farm, the market, the wall and Fronk are together
+    under Activities in the menu.
+  - The Daily Fronk covers one day, from 0:00 to 0:00 UTC.
+  - You can keep the whole history, back to block 1: any block in the explorer,
+    and everything a wallet ever did on its profile. Turn it on under Settings,
+    Blockchain history. It's collected in the background, newest first, and it's
+    small, about 90 MB for 100,000 blocks. You can also save it as a file for
+    somebody else.
+    Until every old block has been posted once, it may stop and wait for a while.
+  - Without the full history you can still open an old block. It's fetched when
+    you ask for it. This works for blocks made after the change at block 3,800.
+  - New nodes are ready to use faster, and that stays so however long the chain
+    gets.
+  - Type in how many worms or lures you want, and buy them all at once.
+  - Your own team is always on the left.
+  - The board, your moves and what just happened fit on one screen.
+  - Fronk's page says who has a meal on the way, before it's in a block.
+  - More of the page shows what's still confirming: your forum posts, tips and
+    flags, squares being painted, the pup's new name, public names, rods and
+    bait, links, fish you give away, and which teammates have a move in.
+  - Every fishing place has its own picture now.
+  - Fishing lights up in the menu when you've caught something you haven't seen,
+    and rare catches show up under the bell.
+  - Pop-ups tell you how your casts and moves went, whichever page you're on.
+    You can turn them off under the bell.
+  - My profile is one click away from your wallet and every game, and notices
+    about achievements lead straight to them.
+  - A line at the top shows what you could do right now. The X hides it.
+  - You can zoom in on the wall. On a phone, tap where you want to paint.
+  - FronkChain has its own coin now, and you can install it as an app under
+    Settings.
+  - Phones: a much shorter header, arrows on the menu that light up when a
+    hidden tab has news, and lists that no longer catch your thumb.
+  - The tokenomics page shows how much FRONK was destroyed at the top.
+  - Catching up after a restart is faster when a signed checkpoint is ready,
+    and it says about how long is left.
+  - Fishing: Collection and Trophies are one tab. Pick a fish to see the ones
+    you've caught, the biggest first. Trophies can be given away from there.
+  - What bait and the level 6 rod do is explained more clearly.
+  - The battle page animates the draw while ORE picks the next monster, and says
+    whether your own pick was the one that was played.
+  - New achievements for the farm, the kitchen and hats, and a farming section in
+    the Daily Fronk.
+  - Your recent activity shows more at a time, with a button for the rest.
+  - A node that fell behind still follows new rounds closely while it catches
+    up, and tells you if your connection keeps missing them.
+  - Checkpoints with thousands of accounts are packed much faster.
+  - The terminal can do all of it too: farm, plant, harvest, rentfield, cook,
+    market, buy, sell, unsell, auction, hat and history.
+  - The menu order is Wallet, Explorer, Forum, Leaderboard, News, Activities,
+    About.
+
+
+0.13.0  -  25 December 2026  -  EVERYONE MUST UPDATE before block 2,700
+------------------------------------------------------------------------
+
+  Gone Fronkin', the second game, from block 2,700:
+  - Everybody starts from scratch, rods, bait and trophies included. The old pot
+    is paid out in full first, and everyone who fished in the first game gets
+    an achievement that nobody else can ever get.
+  - Your square matters now. If ORE lands on it, a fish always bites. On a
+    neighbor you cover it's about every second time, and on a miss about one
+    time in ten. Epics and legendaries only bite on squares you cover. Fewer
+    squares mean better fish on your own square and more points.
+  - Thirty kinds of fish, six in every place. Ten are new. Commons are common,
+    and every fish has its own points: harder to catch, worth more.
+  - Every place has its own lure, for 0.05 to 0.25 FRONK. Worms cost 0.05 and
+    work everywhere, and you can use both on one cast. A cast costs 0.25.
+  - There's something new under Settings. What you find there depends on what
+    you've been up to.
+  - Rods open new places, and they're yours for good. The next level costs 2.5,
+    6, 16 and 40 FRONK. Level 6 costs 100, helps a little everywhere and lasts
+    7 days.
+  - Two pots. Of what's spent on fishing, 35% goes into the daily pot, 15% into
+    one for the season's best three (they get half, 30% and 20%), and half is
+    destroyed. For a level 6 rod that's 30%, 10% and 60%.
+
+  As soon as you install it:
+  - ORE's square lights up on the fishing board after every round.
+  - Security: the key that lets your browser use your wallets is now a new one
+    each time FronkChain starts. Before, another program on the same computer or
+    phone could have caught it while FronkChain was closed, and used it later.
+    So you'll need the code, or the link that has it, after every start.
+  - Security: FronkChain also keeps other programs from posing as its page.
+  - Somebody who takes a public name like that of one of your contacts or
+    wallets is shown with their address next to it.
+  - Tag people in the forum: type @ and part of a name, and pick them. They get
+    a red dot on the bell. Up to five tags per post, and people you muted can't
+    reach you that way.
+  - Names are suggested as you type, from any part of them, in the forum, the
+    Explorer, when sending FRONK and when giving a fish away. FRONK is never
+    sent to part of a name.
+  - Achievements on every profile. Not all of them are listed.
+  - The Fishing page is less than half as long. Casting, bait and your rod are
+    together, and the rest is in tabs: catches, collection, trophies, pots,
+    records and rules.
+  - While your line is in the water the Fishing page says so, instead of still
+    showing your previous catch. Catches show their block, and next to "Just
+    caught" there's "My catches", with your own casts, misses included.
+  - Line up as many as 100 casts, bait included. They go out by themselves, one
+    at a time, while FronkChain runs, and you can stop them. Bait that runs out
+    is left off and the rest go on. In the terminal: cast x100
+  - Fronk, Battle, Fishing and the Wall show which wallet you're playing with
+    and its balance, and you can switch there.
+  - "Your collection" on the Fishing page now shows only fish you caught. The
+    size records have their own tab, and the socks there are small.
+  - Profiles show everything under "Around the chain", even when it's empty.
+  - The Fishing page says when a cast came too late for the round and waits for
+    the next one. That happens after the first 40 seconds.
+  - Fronk's diary in the newspaper is worded better.
+  - HowToUpdate.txt explains how to install a new version.
+
+
+0.12.0  -  24 December 2026  -  EVERYONE MUST UPDATE before block 2,000
+        That includes everybody on 0.11.0, 0.11.1 and 0.11.2.
+------------------------------------------------------------------------
+
+  - Fishing. Cast a line for 0.1 FRONK, pick a square on the ORE board, and
+    ORE's random number decides what bites. Twenty kinds of fish in five
+    places, better rods to reach deeper water, worms and lures, a tank for trophies,
+    and a new spot and new weather every day. Fish earn points, and every
+    point is a ticket for the daily pot, which one angler wins. A quarter goes
+    to the catch of the day. Half of what anglers spend goes into the pot, and
+    the other half is destroyed. No FRONK is ever created by it.
+    The idea and the fish drawings came from a tester. Thank you!
+  - The Daily Fronk covers the fishing. The first catch of a legendary fish, or
+    a new size record for one, makes the front page.
+  - Rods drop one level a week, and go back to level 1 every season of 30 days.
+    The best three anglers of each season are remembered.
+  - Something very rare is out there. Whoever lands it gets a badge to keep.
+  - In the terminal: fish, cast, rod, bait and givefish.
+  - Fronk's tab has a yellow dot when he's below 90%, so he can eat, and a red
+    one when he's below 20%.
+
+
+0.11.2  -  24 December 2026  -  works together with 0.11.0 and 0.11.1
+------------------------------------------------------------------------
+
+  - Your node can lock what you earn by itself. Turn it on in the Lock tab, or
+    type autolock on. Only rewards from blocks and checkpoints are locked, each
+    time they reach 1 FRONK or an amount you choose. 0.1 of them stays free for
+    fees. The FRONK you hold, transfers, tips and mining rewards are never
+    touched. It's off until you turn it on.
+  - Update notices. When a new version is out, your wallet says so, and by
+    which block you need it. A notice only holds a version, a block number and
+    the zip's SHA-256. Only the founder can send one, and nothing is ever
+    downloaded or installed by itself.
+  - Backups. Settings, Backup saves all your wallets in one file, locked with a
+    password. In the terminal, type backup. Restore brings them back on any
+    device. If you forget the password, nobody can open the file.
+  - If two devices use the same wallet, the one that started later notices and
+    doesn't sign with it, so it can't be punished for contradicting itself. A
+    restored wallet waits about 45 minutes before it signs, to be sure the old
+    device is off.
+  - Flagged forum posts: hiding one now takes three lockers with more than half
+    of the locked FRONK, instead of a third. You see who flagged it, and can
+    ignore somebody's flags or always show flagged posts.
+  - A yellow dot on News when today's headline changes or a new edition of the
+    Daily Fronk is out.
+  - Forum opens on its front page, with a link back to the topic you read last.
+  - Link mining explains that your wallet can be disconnected once it's linked,
+    and Remove link asks first.
+  - Safer on shared devices and phones: other apps on the same device could
+    reach the wallet page. Now every browser needs a code once, which the window
+    FronkChain runs in shows. It opens the page for you already let in. Type
+    page there for a new link.
+  - The progress bars on nodes without locked FRONK learn how a round ended as
+    quickly as the others do.
+  - START HERE.txt explains how to run FronkChain on an Android phone.
+  - No rules changed.
+
+
+0.11.1  -  24 December 2026  -  optional, works together with 0.11.0
+------------------------------------------------------------------------
+
+  - FronkChain can be used from the terminal. Press Enter in the window it runs
+    in, then type a command such as balance, send anna 5, battle or watch.
+    Type help for all of them, and exit to go back to the list of blocks. Your
+    node keeps running all the while.
+  - The same commands work in any other terminal window, in FronkChain's folder:
+    node fronk.js balance
+  - Anything that costs FRONK asks first. Add --yes to skip that, for scripts.
+  - No rules changed.
+
+
+0.11.0  -  24 December 2026  -  replaced by 0.12.0 before block 2,000
+------------------------------------------------------------------------
+
+Right away:
+  - Profiles. Click any name, or type any Solana address in the Explorer, to
+    see its FRONK, blocks, battle side, forum posts and more. Miners can check
+    this way whether FRONK is waiting for them.
+  - The Daily Fronk, a newspaper your node writes from its own blocks.
+  - A bell with a red dot when something happened to you, and yellow dots in
+    the menu when Fronk is hungry, the forum has new posts, or it's your
+    team's turn.
+  - The Leaderboard shows whose node seems to be offline, and your own wallet
+    warns you when your node is left out of the draw.
+  - Nodes find out how an ORE round ended much sooner, so blocks come faster.
+    Settings, This node shows how quickly yours reacts.
+  - A new node can list older blocks before it has checked them.
+  - Computers that are often switched off no longer collect leftover history.
+  - Fixed: in Firefox the scroll bar covered the ends of long lists.
+  - Shorter pauses when Solana's server is busy. You can give --rpc two or
+    more servers, separated by commas, to switch between them.
+
+From block 2,000:
+  - The battle. Your address puts you on Red or Blue. Teams take turns, and a
+    move costs 5 FRONK, which is destroyed. If several people on a team send
+    one, ORE's random number picks which is used, and nobody gets a refund.
+    A move sent in the first 40 seconds of an ORE round plays in the next
+    block, and a later one in the block after. Nobody can know how it will
+    go, and one that comes too late for its turn costs nothing. The page
+    counts down and tells you which block your move plays in. After
+    about two hours without a move, the monster attacks by itself.
+  - The two backups wait 8 and 12 seconds instead of 5 and 10, so the node
+    that was drawn gets a fair chance. A node that misses its turn without a
+    sound is marked as away, and nobody waits for it until it's back.
+  - Mined FRONK that was never claimed is destroyed after 100,000 rounds,
+    about 91 days, counted from block 2,000 for everything mined before it.
+    One signed action of any kind claims all of it, for good, and the wallet
+    has a Claim button for it.
+
+
+0.10.1  -  23 December 2026  -  EVERYONE MUST UPDATE before block 1,500
+------------------------------------------------------------------------
+
+Replaces 0.10.0, which will not match from block 1,500 on. A security review
+found these, and nobody is known to have used any of them:
+  - Fixed: somebody making a block could arrange it so that every node took
+    about a minute to work it out. The worst case now takes under a second.
+  - Fixed: a meal, post or pixel sent shortly before block 1,500 could leave
+    computers that update late with different balances.
+  - Fixed: thousands of waiting actions made to be slow could freeze a node.
+  - If you update after block 1,500, your node now corrects itself.
+  - If FronkChain's ledger files are damaged or edited, your node sets them
+    aside and reads the chain again instead of refusing to start. Start it with
+    --rebuild to do that yourself. Your wallets are kept either way.
+  - Forum posts can't spill over the posts around them.
+  - The menu has a new order, and Tokenomics is now a tab on the About page.
+  - Fixed: the FronkChain progress bar emptied and jumped around between
+    rounds. It now goes by how long recent blocks really took to arrive.
+  - Other websites open in your browser are now refused outright. They could
+    not read or use the wallet page before either.
+
+
+0.10.0  -  23 December 2026  -  replaced by 0.10.1
+---------------------------------------------------
+------------------------------------------------------------------------
+
+Right away:
+  - Test SOL is automatic. When your node runs low it asks the free faucet at
+    0tx.io for more, and only sends its public test SOL address. If the faucet
+    says no, the wallet tells you and you can still top up by hand. Start with
+    --no-faucet to turn this off.
+  - An About page that explains how FronkChain works.
+  - Fixed: something that couldn't go through no longer holds up everything
+    you send after it.
+
+From block 1,500:
+  - Fronk, a puppy that everybody looks after together. A meal costs 0.5 FRONK
+    and fills him by 10%. Nobody can feed him twice in a row. A full belly
+    lasts about 12 hours, and he eats a tenth more every week. If he runs empty
+    he dies, gets a grave, and a new pup moves in.
+  - The first person to pay 50 FRONK names him, once per pup. What people pay
+    for meals and names is destroyed.
+  - Alpaca socks: once Fronk is 7 days old, everybody who has fed him 10 times
+    in that life gets a numbered pair that shows next to their name for good.
+    Pair no. 1 is a gift from the founder to 67dbgu...RoC9.
+  - A forum. A topic costs 1 FRONK and a reply 0.25, half to the block maker
+    and half destroyed. You can tip authors and mute people. Three or more
+    lockers with a third of the locked FRONK can hide a post. Posts are public
+    and stay on Solana.
+  - A pixel wall, 100 by 100. A fresh square costs 0.05 FRONK. Painting over
+    one costs double the last price, and that halves every day.
+  - Offensive words are blocked in new public names and in Fronk's name. Names
+    people already have stay.
+  - Only somebody who signed a checkpoint correctly is paid for posting it.
+
+
+0.9.1  -  23 December 2026  -  works together with 0.9.0
+--------------------------------------------------------
+  A new look. No rule changes, so you can update whenever you like.
+  - The wallet page shows your FRONK, one form at a time, your activity and
+    the live ORE board. The cog next to Link mining opens the settings:
+    wallets, public name, address book, password and test SOL.
+  - Connect your Solana wallet under Link mining.
+  - The number of people running the network is at the top, next to the
+    block number.
+  - New colors: copper and blue on plain black or white. A button at the top
+    right switches between light and dark mode. Until you use it, FronkChain
+    follows your computer's setting.
+  - A chart of what you earned in every ten blocks, and small ? buttons that
+    explain words such as shared pot and fingerprint.
+  - Transfers and names that are still waiting say so, and if one can't go
+    through, the wallet tells you why.
+  - A Leaderboard: who holds and locks the most FRONK, and who made the most
+    blocks and signed the most checkpoints lately.
+  - The Explorer marks the blocks where a shared pot was paid out.
+  - Activity hides pending transfers from strangers that can't go through.
+  - The Explorer and Tokenomics pages are shorter and easier to scan.
+  - Fixed: after a crash, a node could wrongly say it was already running.
+
+
+0.9.0  -  23 December 2026  -  EVERYONE MUST UPDATE
+----------------------------------------------------
+
+From block 500:
+  - Link your mining wallet to your node with one signature. When ORE picks
+    you, your node makes the block and keeps the 2 FRONK.
+  - New split of each round's 12 FRONK: 6 to all ORE miners, 2 to miners with
+    a working node, 2 to the block maker, 2 to the shared pot. The bonus can't
+    be more than a miner's normal share. The rest is never created.
+  - Faster blocks. If the picked miner has no working node, a stand-in starts
+    right away instead of waiting 8 seconds.
+  - Signing two different answers for one checkpoint costs 10% of the FRONK a
+    wallet has locked or is unlocking. Being offline is never punished.
+  - Unlocking takes 1,100 rounds, about a day, instead of 100.
+  - Only FRONK locked for all ten blocks earns from the pot, so nobody can
+    lock at the last moment.
+  - Lockers who miss three agreements in a row sit out 3 more, then 6, 12 and
+    so on, so nobody can keep holding up checkpoints on purpose.
+  - Fixed: if every locker went quiet at once, for example while Solana was
+    down, none of them could count again. Now they all can.
+  - The last fixes from the audit: special addresses anybody could sign for
+    can't be used, and a block's signature covers exactly what is in it.
+
+Right away:
+  - The Explorer shows how each pot was split, who posted the checkpoint and
+    who didn't sign.
+  - You can protect your wallets with a password.
+  - Your node remembers what it signed, so it can't sign two answers by
+    accident.
+  - The big number in the wallet is now what you can count on. FRONK that
+    somebody has sent you but isn't in a block yet is shown separately.
+  - The Tokenomics page covers the new rules.
+
+
+0.8.4  -  23 December 2026  -  security update, please install soon
+-------------------------------------------------------------------
+  Fixes from a full audit. No rule changes: works together with 0.8.3.
+  - A name such as 777n could stop anyone new from joining. Fixed.
+  - Nobody can stall the chain by mentioning ORE's future rounds.
+  - Empty wallets can't fill up the list of waiting transfers.
+  - Strangers can't spoil checkpoints, or crash nodes with booby-trapped ones,
+    and old keys can't be used to rewrite the past.
+  - The founder's backup checks that a checkpoint is really there.
+  - A missing timestamp from Solana can't make a node undo its history.
+  - Block makers whose connection drops halfway finish the same block.
+  - Starting up no longer replays the whole history.
+  - Wallet files are written more safely, two nodes can't run from the same
+    folder, and the wallet refuses addresses that anybody could spend from.
+
+
+0.8.3  -  23 December 2026  -  EVERYONE MUST UPDATE
+----------------------------------------------------
+
+From block 210, together with the 0.8 rules:
+  - Public names: 3 to 20 letters and numbers, shown to everyone in their
+    activity and explorer. Claiming one costs 1 FRONK, which is destroyed.
+    The first person to claim a name keeps it, and lookalikes such as Fr0nk
+    and Fronk count as the same name. Browser wallets can claim names too.
+    Any name set in 0.8.2 has to be claimed again.
+  - Send FRONK to a name instead of an address. The wallet shows the address
+    and asks you to confirm.
+
+Right away:
+  - A computer that updates after a rule change goes back and redoes the blocks
+    it worked out under the old rules.
+
+
+0.8.2  -  23 December 2026
+--------------------------
+  - Address book: give addresses a name, and use it when sending. Names show up
+    in your activity and in the explorer. They stay on your computer.
+  - The block list says who made each block and what that means.
+  - Click any address in your activity to look it up.
+  - Several transfers between the same two addresses in the same block fold
+    into one line. Click the arrow to see each one.
+  - New Tokenomics page explaining how FRONK works, with live numbers.
+  - The two progress bars have swapped places.
+  - No rule changes: works with 0.8 and 0.8.1.
+
+
+0.8.1  -  23 December 2026
+--------------------------
+  - Your activity is a scrolling list of everything from the last 200 blocks,
+    with a menu to show only transfers, earnings, locks or pending items.
+  - The wallet shows which version you're running.
+  - No rule changes: 0.8 and 0.8.1 work together.
+
+
+0.8  -  23 December 2026  -  EVERYONE MUST UPDATE BEFORE BLOCK 210
+------------------------------------------------------------------
+
+From block 210:
+  - Blocks settle within seconds of an ORE round ending, instead of about
+    two and a half minutes later.
+  - Blocks can hold about 1,000 transfers, up from 40.
+  - Sending, locking or unlocking costs 0.01 FRONK. Half goes to the block
+    maker and half is destroyed. This is what stops spam.
+  - The shared pot, the founder's retirement and the restart rule that were
+    announced in 0.7 start here too, instead of at block 1,000.
+
+Right away:
+  - Senders take turns, so one person sending thousands of transfers can't
+    hold everyone else up. Each sender can have up to 200 waiting.
+  - You can type amounts like .05 and 1,000. FRONK has 6 decimal places.
+  - If Solana lists a post late, your node goes back and includes it.
+
+
+0.7  -  23 December 2026  -  replaced by 0.8
+--------------------------------------------
+  - Fixed: several quick transfers in a row could be passed back and forth
+    between block makers for a long time before going through.
+  - Your balance includes pending transfers, and your activity shows which
+    block each one should land in.
+  - Progress bars for the ORE round and the next FronkChain block.
+  - New rules, which take effect with 0.8:
+      * Every ten blocks, lockers holding two thirds of the locked FRONK agree
+        on everyone's balances. They share 15 FRONK, and whoever posts the
+        checkpoint gets 5.
+      * Lockers who miss three agreements in a row stop counting until they
+        are back.
+      * Once ten active lockers agree together and none holds over a third,
+        the founder's backup role ends for good.
+      * After 30 rounds without a block, anyone may make one.
+
+
+0.6.1  -  23 December 2026
+--------------------------
+  - The explorer fills in blocks from before your node joined, and checks the
+    checkpoints it started from along the way.
+
+
+0.6  -  23 December 2026  -  everyone must update
+-------------------------------------------------
+  - Connect Phantom, Solflare, Backpack or another Solana browser wallet to
+    see and send the FRONK you earned by mining ORE.
+  - Clearer wording when you approve a transfer.
+
+
+0.5  -  23 December 2026
+------------------------
+  - Checkpoints became one full copy every 1,000 blocks plus small updates
+    every 10, so they stay cheap with thousands of holders.
+
+
+0.4  -  23 December 2026
+------------------------
+  - Explorer: who made each block and where its FRONK went.
+  - FRONK you've earned shows in your activity.
+  - The wallet says when it is catching up.
+
+
+0.3  -  23 December 2026
+------------------------
+  - New nodes start from a checkpoint stored on Solana instead of reading
+    every round since the beginning.
+  - Saved history takes about a twentieth of the space.
+
+
+0.2  -  23 December 2026
+------------------------
+  - Shared network: several computers run one chain, with blocks posted to
+    Solana's test network.
+  - 10 FRONK for every ORE created, and never more than 30 million.
+  - Lock FRONK to help run the network.
+  - 0.2.2 reads each live ORE round in one request, which fixed rate limits.
+
+
+0.1  -  23 December 2026
+------------------------
+  - First version: one computer, real ORE rounds, a simple wallet.

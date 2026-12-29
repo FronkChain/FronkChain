@@ -1,0 +1,16 @@
+{
+  "name": "fronkchain",
+  "version": "0.17.0",
+  "edition": "suite",
+  "private": true,
+  "description": "A sovereign rollup on Solana, sequenced by ORE miners.",
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node fronk.js",
+    "demo": "node fronk.js demo",
+    "test": "node --test test/fronk.test.js"
+  }
+}

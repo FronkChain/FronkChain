@@ -1,0 +1,40 @@
+{
+ "chain": "h9mWkNNpo343ssdxH6TzWa584ZJyPobdHG1bR9WNUbs",
+ "height": 3020,
+ "time": 1798244432,
+ "retired": false,
+ "lockers": [
+  [
+   "2VLiKa9JMdCqBYnsssUQNVWyVtDhrzTRvMxDJKb6gWfe",
+   "800000000"
+  ],
+  [
+   "4Wde6tJdFs4atrogbBJ9rG6S6Nm21o5ezxF8bUuzdBwN",
+   "100000000"
+  ],
+  [
+   "67dbgu3K7wViBsFGnDMoaVKv3baS7EANjFZZFhdSRoC9",
+   "2000000000"
+  ],
+  [
+   "6X6kYFYfLg1P3vyhBAci6nE9mvxieejoAtZf7ZvkJRuF",
+   "2000000000"
+  ],
+  [
+   "BRrVEbaU35ACU5KzAQWj3EsQtqijRb6rMMwAUP4cg8St",
+   "1800000000"
+  ],
+  [
+   "BoTKdza9DhL6iKnhTqaGvFRF5ckDbEGmCrVr3vEwA1yz",
+   "339547758"
+  ],
+  [
+   "FJAoBJjimhpZ56z35V58vuZ558Zmc6MQyT9bAYsbBzGg",
+   "100000000"
+  ],
+  [
+   "GTawcZxEcTJDYn7qQhEWyBDZeiz55BUYAxNTarMTT7Ns",
+   "170000000"
+  ]
+ ]
+}

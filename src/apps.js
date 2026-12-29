@@ -16,7 +16,8 @@ const UNIT = 1_000_000n, must = (ok, why) => { if (!ok) throw new Error(why); };
 export const PIECE = 480;                      // bytes of an app in one post
 export const PIECES = 200;                     // at the most, squeezed
 export const BYTE_PRICE = UNIT / 1000n;        // for putting an app on the chain: 0.001 FRONK a byte, squeezed
-export const DATA = 600;                       // bytes that can go along with a call
+export const DATA = 600;                       // bytes that can go along with a call, by the rules
+export const FITS = 570;                       // and how many fit into one post on Solana, whatever the numbers next to them are
 export const CALL_STEPS = 5_000_000, BLOCK_STEPS = 20_000_000, WAKE_STEPS = 10_000_000; // one call, all calls in a block, and all apps that wake in it
 export const STEPS_PRICE = 100n;               // millionths of a FRONK for each thousand steps, when it's quiet. Busy blocks make it climb: see `reprice`
 export const KEEP_PRICE = 200n;                // millionths of a FRONK an app has to hold for each byte it keeps. Not a fee: it's free again once the note is gone

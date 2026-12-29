@@ -239,3 +239,10 @@ test('an author can pause an updatable app right away, for three days at most, a
   // Before the switch nobody can, and the ledger doesn't know about it.
   const old = world({ games: false, appsFrom: 1, stackFrom: 1e9 }), [d] = old.people; old.go(A.piecesOf(wasm('pond'), { open: true }).map(p => old.op(d, p))); assert.equal(old.go([old.op(d, { kind: 'pause', app: 1, on: true })]).ops.length, 0); assert.equal(old.chain.apps.get('1').split('|').length, 8);
 });
+
+test('a call that is as big as the guide allows still fits into one post on Solana, and a file is cut to fit', async () => {
+  const { buildPost } = await import('../src/ledger.js'), C = await import('../src/chain.js'), { newKey } = await import('../src/crypto.js'), A = await import('../src/apps.js'), { cutFile, FILE_PIECE, FILE_PIECES } = await import('../src/terminal.js'), k = newKey(), payer = newKey(), big = 4_000_000_000;
+  for (const kind of ['call', 'play']) { const op = C.makeOp(k, { kind, app: big, steps: 5000, most: big, data: 'fe'.repeat(A.FITS), amount: 29_999_999_999_999n, nonce: kind === 'play' ? 0 : big, ...(kind === 'play' && { block: big }) }, 'x'.repeat(64), C.FEE, true); assert.ok(buildPost({ payer, inbox: newKey().address, text: C.encodePost({ type: 'mail', op }), blockhash: newKey().address }).bytes.length <= 1232); }
+  const file = Buffer.from(Array.from({ length: 9000 }, (_, i) => i * 7 % 251)), l = cutFile(file); assert.equal(l.length, 17); assert.ok(l.every(b => b.length <= A.FITS && b.readUInt16LE(6) === 17 && b.subarray(0, 4).equals(l[0].subarray(0, 4)))); assert.deepEqual(l.map(b => b.readUInt16LE(4)), l.map((_, i) => i + 1)); assert.ok(Buffer.concat(l.map(b => b.subarray(8))).equals(file));
+  assert.equal(cutFile(file.subarray(0, FILE_PIECE)).length, 1); assert.equal(cutFile(Buffer.alloc(FILE_PIECE * FILE_PIECES)).length, 100); assert.ok(!cutFile(file.subarray(1))[0].subarray(0, 4).equals(l[0].subarray(0, 4)));
+});

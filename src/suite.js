@@ -1,5 +1,6 @@
 // On a chain without built-in games, everything there is to do comes from the Fronkonomy app. The pages were made for a chain that
 // had it all inside, and don't have to know the difference: this shows them such a chain. Only for looking at. What the ledger does, it does on the real one.
+import { STEPS_PRICE } from './apps.js';
 import { FEE } from './chain.js';
 import { CROPS, plotsIn } from './farm.js';
 import { dataFor, eventsOf, GAME_KINDS, NOW_KINDS, opFrom, readGames } from './fronkonomy.js';
@@ -36,7 +37,11 @@ export function shownBlock(block, no) {
   if (!shown.has(block)) {
     const all = block.events ?? [], runs = all.filter(e => (e.type === 'app' || e.type === 'app failed') && e.address); let i = 0;
     const list = block.ops.flatMap(op => { if (!['call', 'play'].includes(op.kind)) return [op]; const run = runs[i++]; const x = op.app === no ? seen(op, no) : op; return op.app !== no ? [op] : run?.type !== 'app' ? [] : [x.kind === 'nocast' ? { ...x, amount: BigInt(run.paid?.[0]?.[1] ?? 0) } : x.kind === 'farm' ? sown(x, BigInt(run.paid?.[0]?.[1] ?? 0)) : x]; }); // (stopping gives something back)
-    shown.set(block, { ...block, ops: list, events: all.flatMap(e => (e.app === no && /^app( woke| failed)?$/.test(e.type) ? eventsOf(e.logs ?? [], { round: block.round }) : [e])) });
+    // What the apps paid to be woken. It's in the block's fees too, but nobody's order. (At the usual price: it only goes up while blocks are more than half full.)
+    const ran = all.reduce((n, e) => n + (/^app (woke|failed)$/.test(e.type) && !e.address && e.steps ? (BigInt(e.steps) * STEPS_PRICE + 999n) / 1000n : 0n), 0n);
+    // Casts from a longer order pay as they come, without an order of their own.
+    const later = all.length ? Math.max(0, Math.min(all.reduce((n, e) => n + (e.app === no && e.logs ? eventsOf(e.logs, { round: block.round }).filter(x => x.type === 'fish').length : 0), 0) - list.filter(o => o.kind === 'cast' || o.kind === 'casts').length, Number(((block.fees ?? 0n) - ran) / FEE) - block.ops.length)) : 0;
+    shown.set(block, { ...block, later, ran: ran < (block.fees ?? 0n) ? ran : block.fees ?? 0n, ops: list, events: all.flatMap(e => (e.app === no && /^app( woke| failed)?$/.test(e.type) ? eventsOf(e.logs ?? [], { round: block.round }) : [e])) });
   }
   return shown.get(block);
 }

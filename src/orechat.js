@@ -17,11 +17,11 @@ export const signInText = time => `Please sign this message to authenticate with
 
 /** One message, or null if it isn't one. */
 export function messageOf(m) {
-  const id = whole(m?.id), time = whole(m?.ts), text = plain(m?.text, 1000, 'Message hidden'); if (!id || !time || !text || typeof m.authority !== 'string' || !isAddress(m.authority)) return null;
-  const back = plain(m.reply_to_text, 120, 'Message hidden');
+  const id = whole(m?.id), time = whole(m?.ts), text = plain(m?.text, 1000, null); if (!id || !time || !text || typeof m.authority !== 'string' || !isAddress(m.authority)) return null;
+  const back = plain(m.reply_to_text, 120, null);
   return {
-    id, time, address: m.authority, name: plain(m.username, 24), pic: faceOf(m.profile_photo_url, m.authority), text, mod: m.role === 'mod',
-    ...(back && { to: { id: whole(m.reply_to_id), name: plain(m.reply_to_username, 24), text: back } }),
+    id, time, address: m.authority, name: plain(m.username, 24, null), pic: faceOf(m.profile_photo_url, m.authority), text, mod: m.role === 'mod',
+    ...(back && { to: { id: whole(m.reply_to_id), name: plain(m.reply_to_username, 24, null), text: back } }),
     faces: Object.entries(FACES).map(([k, face]) => [face, whole(m.reactions?.[k])]).filter(([, n]) => n),
   };
 }
@@ -85,7 +85,7 @@ export class OreChat {
     const said = [...(x.Chat ? [x.Chat] : []), ...(Array.isArray(x.ChatBatch) ? x.ChatBatch.slice(0, 200) : [])].map(messageOf).filter((m, i, all) => m && !this.list.some(y => y.id === m.id) && all.findIndex(y => y?.id === m.id) === i);
     if (said.length) { this.list = [...this.list, ...said].sort((a, b) => a.id - b.id).slice(-this.room); this.typing.users = this.typing.users.filter(u => !said.some(m => m.address === u.address)); this.rev++; }
     if (x.Reaction) { const { message_id: id, emoji, count } = x.Reaction, face = emoji === '❤' ? '❤️' : emoji, i = this.list.findIndex(m => m.id === id), n = whole(count); if (i >= 0 && n !== null && Object.values(FACES).includes(face)) this.face(i, face, n); }
-    if (Array.isArray(x.Typing?.users)) { this.typing = { at: this.now(), users: x.Typing.users.slice(0, 20).filter(u => typeof u?.authority === 'string' && isAddress(u.authority)).map(u => ({ address: u.authority, name: plain(u.username, 24) ?? shortOf(u.authority) })) }; this.rev++; }
+    if (Array.isArray(x.Typing?.users)) { this.typing = { at: this.now(), users: x.Typing.users.slice(0, 20).filter(u => typeof u?.authority === 'string' && isAddress(u.authority)).map(u => ({ address: u.authority, name: plain(u.username, 24, null) ?? shortOf(u.authority) })) }; this.rev++; }
   }
   face(i, face, n) { const m = this.list[i], had = new Map(m.faces); if (n) had.set(face, n); else had.delete(face); this.list[i] = { ...m, faces: Object.values(FACES).filter(f => had.has(f)).map(f => [f, had.get(f)]) }; this.rev++; }
 
@@ -116,7 +116,7 @@ export class OreChat {
     let token; try { token = JSON.parse(text).token; } catch { /* below */ }
     if (status < 200 || status > 299 || typeof token !== 'string' || !/^[\x21-\x7e]{10,4000}$/.test(token)) throw new Error('ORE didn’t accept the sign-in');
     this.tokens.set(address, token);
-    try { const u = await this.fetch(`${API}/users/${address}`, 50_000); if (u?.authority === address) this.people.set(address, { name: plain(u.username, 24), pic: faceOf(u.profile_photo_url, address) }); } catch { /* no name there yet */ }
+    try { const u = await this.fetch(`${API}/users/${address}`, 50_000); if (u?.authority === address) this.people.set(address, { name: plain(u.username, 24, null), pic: faceOf(u.profile_photo_url, address) }); } catch { /* no name there yet */ }
     this.rev++; return { signedIn: true };
   }
   async send({ address, text, reply }) {

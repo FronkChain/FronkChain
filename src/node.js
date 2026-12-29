@@ -353,7 +353,8 @@ export class FronkNode {
     this.lodes = this.store.read('lodes.json', []); // the last few rounds that hit ORE's Motherlode, with everybody who was in them
     if (!Object.keys(this.catches).length) this.keepCatches([...this.journal.values()]);
     this.note(chain.blocks);
-    this.seen_ = { bell: chain.height, battle: 0, fishing: chain.height, forum: chain.postCount, news: this.today - 1, ...this.store.read('seen.json', {}) };
+    this.seen_ = { bell: chain.height, battle: 0, fishing: chain.height, market: chain.height, forum: chain.postCount, news: this.today - 1, ...this.store.read('seen.json', {}) };
+    this.seen_.read ??= this.seen_.forum; // topics with something newer get a dot until somebody opens them
     this.pending = this.store.read('pending.json', []).map(p => ({ ...p, op: reviveOp(p.op) }));
     this.done = new Set();         // duties already carried out
     this.problems = {};
@@ -412,6 +413,8 @@ export class FronkNode {
     o.height = b.height;
     return [...out].map(([k, n]) => { const [by, of] = k.split(' '); return { by, of, n }; });
   }
+  /** Who an action is for. A tip only names the post since the games moved into an app, so it goes to whoever wrote that. */
+  toWhom(op) { const post = !op.to && op.kind === 'tip' && this.world.forum.get(String(op.post)); return post ? readPost(post).by : op.to; }
   /** Write new blocks into the journal. */
   note(blocks) {
     if (this.chain.bare) blocks = blocks.map(b => shownBlock(b, this.suite));
@@ -421,7 +424,7 @@ export class FronkNode {
       if (this.journal.get(b.height)?.f === b.fingerprint.slice(0, 8)) continue;
       const ids = new Map(); // of the posts in this block
       if (b.ops.some(o => o.kind === 'post')) for (const [id, v] of this.world.forum) { const p = readPost(v); if (p.height === b.height) ids.set(json([p.by, p.parent, p.text]), Number(id)); }
-      const ops = b.ops.filter(o => !LOOSE.includes(o.kind)).map(o => ({ ...extras(o), squares: undefined, kind: o.kind, from: o.from, to: o.to, amount: String(o.amount), name: o.name, n: o.pixels?.length, ...(o.kind === 'post' && { id: ids.get(json([o.from, o.parent, o.text])) ?? null }) }));
+      const ops = b.ops.filter(o => !LOOSE.includes(o.kind)).map(o => ({ ...extras(o), squares: undefined, kind: o.kind, from: o.from, to: this.toWhom(o), amount: String(o.amount), name: o.name, n: o.pixels?.length, ...(o.kind === 'post' && { id: ids.get(json([o.from, o.parent, o.text])) ?? null }) }));
       const e = { h: b.height, t: b.time, f: b.fingerprint.slice(0, 8), by: b.producer, made: String(b.paid.filter(p => p[1] !== 'fees').reduce((n, p) => n + p[2], 0n)), miners: b.miners, ops, ev: b.events ?? [], ...(b.punished?.length && { lost: String(b.punished.reduce((n, p) => n + BigInt(p.lost), 0n)) }), ...(covered.length && { over: covered }) };
       this.journal.set(b.height, e); fresh.push(JSON.parse(json(e)));
       this.journal.set(b.height, fresh.at(-1));
@@ -1326,7 +1329,7 @@ export class FronkNode {
       this.store.write('pending.json', this.pending);
       const who = !block.producer ? 'nobody made the block' : `made by ${this.mine(block.producer)?.name ?? block.producer.slice(0, 6)}`;
       if (block.height % 100 === 0) this.nag();
-      this.log(`Block ${block.height} (ORE round ${round.id}): ${who}, ${block.ops.length} transfers, fingerprint ${block.fingerprint.slice(0, 8)}`);
+      this.log(`Block ${block.height} (ORE round ${round.id}): ${who}, ${(b => `${b.ops.length} ${b.ops.length === 1 ? 'transaction' : 'transactions'}${b.later ? `, ${b.later} ${b.later === 1 ? 'cast' : 'casts'}` : ''}`)(shownBlock(block, this.suite))}, fingerprint ${block.fingerprint.slice(0, 8)}`);
     }
   }
 
@@ -1527,6 +1530,7 @@ export class FronkNode {
     if (PLAY_KINDS.includes(kind)) return this.preparePlay(plan, { kind, from, to, name, amount, ...more });
     if (kind === 'call' || kind === 'play') { // a play is decided by the ORE round that's going on
       // How many steps it may take: what the website or person says, or else what a try takes here, and half as much again.
+      if (String(more.data ?? '').length > apps.FITS * 2) throw new Error(`At most ${apps.FITS} bytes can go along with one call`);
       const given = more.steps !== undefined && more.steps !== null, limit = given ? Number(more.steps) : apps.CALL_STEPS / 1000;
       const op = { kind, from, app: Number(more.app), steps: limit, most: 4_000_000_000, data: String(more.data ?? ''), amount: typeof amount === 'bigint' ? amount : amount === undefined || amount === '' || Number(amount) === 0 ? 0n : parseAmount(amount), nonce: kind === 'play' ? 0 : plan.nonces.get(from) ?? 0, ...(kind === 'play' && { block: plan.height + 1 }) };
       const again = this.projected(), price = plan.stepsPrice; plan.stepsPrice = 1n; // (just a try, so a full limit needn't be affordable)
@@ -1691,7 +1695,10 @@ export class FronkNode {
     }
   }
 
+  /** A ledger from hours ago has other prices and other rules, so what's made with it may never go through, and nobody would hear about it. */
+  notBehind() { if (typeof this.latest === 'bigint' && this.behind() > 12) throw new Error(`Your node is still catching up, at block ${this.world.height}. You can do this as soon as it’s done`); }
   async act(request) {
+    this.notBehind();
     const key = this.mine(request.from);
     if (!key) throw new Error('That wallet is not on this computer');
     if (!key.seed) throw new Error('Enter your password first');
@@ -1732,6 +1739,8 @@ export class FronkNode {
     const no = this.suite;
     await this.act({ kind: 'transfer', from, to: this.appInfo(no).address, amount: fund }); await this.act({ kind: 'call', from, app: no, data: '09' });
   }
+  /** Whether the chain's games are the ones this download came with. For about a day around an update they're still the ones before. */
+  get newRules() { return !this.suite || !OLD_GAMES.includes(apps.readApp(this.world, this.suite).code); }
   /** For the founder: a newer version of the games that came with this download, if the chain still has the one it follows. */
   gamesUpdate() {
     const no = this.suite, founder = this.genesis.founder; if (this.core || !no || !this.mine(founder)) return null;
@@ -2087,7 +2096,7 @@ export class FronkNode {
   prepareOutside(request) {
     // Lockers have to sign blocks and checks by themselves at any hour, which these wallets can't.
     if (request.kind === 'lock' || request.kind === 'unlock') throw new Error('FRONK can only be locked by a wallet kept in FronkChain');
-    const op = this.prepare(request);
+    this.notBehind(); const op = this.prepare(request);
     return { op, text: opText(op, this.world.id, this.world.fee, this.lean) };
   }
   async submitOutside({ op, sig }) {
@@ -2112,7 +2121,7 @@ export class FronkNode {
   async olderBlocks(before) { return (await this.ask('back', { height: before - 1, n: 50 })).map(b => this.inList(shownBlock(b, this.suite))); }
   inList(b) {
     return {
-      height: b.height, time: b.time, ops: b.ops.length, producer: b.producer, producerName: this.nameOf(b.producer),
+      height: b.height, time: b.time, ops: b.ops.length, casts: b.later || undefined, producer: b.producer, producerName: this.nameOf(b.producer),
       created: formatAmount(b.paid.filter(p => p[1] !== 'fees').reduce((n, p) => n + p[2], 0n)),
       pots: (b.settled ?? []).filter(v => v.agreed).map(v => v.height),
     };
@@ -2120,7 +2129,7 @@ export class FronkNode {
   /** Everything an address did or was sent, as far back as this node knows. */
   async pastOf(address, before) {
     if (!isAddress(address)) throw new Error('Enter a full address');
-    const { rows, more } = await this.ask('past', { address, before, n: 40, suite: this.suite }), row = x => ({ height: x.height, time: x.time, ...(x.op ? { kind: x.op.kind, ...extras(x.op), name: x.op.name, from: x.op.from, to: x.op.to, fromName: this.nameOf(x.op.from), toName: this.nameOf(x.op.to), amount: formatAmount(x.op.amount) } : incomeRow(x.event, address, a => this.nameOf(a))) });
+    const { rows, more } = await this.ask('past', { address, before, n: 40, suite: this.suite }), row = x => ({ height: x.height, time: x.time, ...(x.op ? { kind: x.op.kind, ...extras(x.op), name: x.op.name, from: x.op.from, to: this.toWhom(x.op), fromName: this.nameOf(x.op.from), toName: this.nameOf(this.toWhom(x.op)), amount: formatAmount(x.op.amount) } : incomeRow(x.event, address, a => this.nameOf(a))) });
     return { rows: rows.filter(x => x.op || earns(x.event)).map(row), more, all: !this.past.since && !!this.past.have, since: this.past.since ?? 0 };
   }
   blockList() {
@@ -2197,7 +2206,7 @@ export class FronkNode {
     const verdict = blocks.flatMap(x => x.checked.map(c => ({ ...c, at: x }))).find(c => c.round === b.round);
     const checkPaid = verdict?.ok ? verdict.at.paid.find(p => p[1] === 'check' && p[0] === b.checker)?.[2] ?? 0n : 0n;
     return {
-      height: b.height, ...(loose && { loose }), fees: formatAmount(b.fees ?? 0n), feeToMaker: formatAmount((b.fees ?? 0n) / 2n), round: b.round, time: b.time, fingerprint: b.fingerprint, winningSquare: b.winningSquare,
+      height: b.height, ...(loose && { loose }), fees: formatAmount(b.fees ?? 0n), ran: formatAmount(b.ran ?? 0n), later: b.later || undefined, feesOps: formatAmount((b.fees ?? 0n) - (b.ran ?? 0n) - FEE * BigInt(b.later ?? 0)), feesCasts: formatAmount(FEE * BigInt(b.later ?? 0)), feeToMaker: formatAmount((b.fees ?? 0n) / 2n), round: b.round, time: b.time, fingerprint: b.fingerprint, winningSquare: b.winningSquare,
       producer: who(b.producer), elected: who(b.elected), madeByElected: !!b.producer && b.producer === (b.linking ? b.runner : b.elected), linking: !!b.linking, runner: who(b.runner),
       punished: (b.punished ?? []).map(p => ({ ...who(p.address), height: p.height, lost: formatAmount(p.lost) })),
       onlyFounder: !!b.nobody && b.producer === this.genesis.founder,
@@ -2660,29 +2669,46 @@ export class FronkNode {
   attention(outside, quieted, selected) {
     const { world: chain } = this, { chain: plan, ready } = this.outlook(), own = [...this.wallets.map(w => w.address), ...(outside ? [outside] : [])], b = chain.battle;
     const newest = [...chain.forum].filter(([, v]) => !own.includes(readPost(v).by)).reduce((n, [id]) => Math.max(n, Number(id)), 0);
-    const { fishing: since = chain.height } = this.seen_;
-    const ripe = Object.fromEntries(plan.sky ? own.map(a => [a, this.ripeOf(a, plan)]).filter(x => x[1]) : []);
+    // Farm, fishing, market and ranch belong to one wallet. The dots are about the wallet somebody plays as, and `by` says which others want something.
+    const by = Object.fromEntries(own.map(a => [a, this.needs(a, chain, plan, ready)])), about = selected && by[selected] ? [by[selected]] : Object.values(by), any = k => about.some(x => x[k]);
     // Squares that others painted since somebody last looked. Not while a new node is still reading everything that's there.
     if (typeof this.latest === 'bigint' && this.behind() <= 2) this.seen_.wall ??= chain.height;
     const mark = `${chain.height} ${chain.fingerprint} ${this.seen_.wall} ${own}`; if (this.newPaint?.mark !== mark) { const mine = new Set(own.map(a => chain.artists.get(a))); this.newPaint = { mark, n: this.seen_.wall === undefined ? 0 : [...chain.wall.values()].map(readPixel).filter(p => p.at > this.seen_.wall && !mine.has(p.artist)).length }; }
-    const caught = {}; for (const e of this.journal.values()) if (e.h > since) for (const x of e.ev) if (x.type === 'fish' && x.species !== undefined && own.includes(x.address)) caught[x.address] = Math.max(caught[x.address] ?? 0, x.shiny ? 9 : SPECIES[x.species].rarity);
     return {
-      fishing: Object.keys(caught).length > 0, fishingBy: caught, fishingSince: since, fishingDone: this.runs.some(r => r.height > since && own.includes(r.address)), // the rarest catch of each wallet since then
+      by, fishing: any('fishing'), fishingDone: any('fishingDone'), farm: any('farm'), market: any('market'), ranch: chain.ranch ? about.map(x => x.ranch).find(x => x) || null : undefined,
       bell: this.notices(outside, quieted, selected).filter(n => n.fresh).length,
       wall: this.newPaint.n > 0, wallNew: this.newPaint.n, wallSince: this.seen_.wall ?? null,
-      farm: (n => { this.seen_.farm = Math.min(this.seen_.farm ?? 0, n); return n >= this.seen_.farm + 3 || (n > this.seen_.farm && Object.keys(ripe).some(a => farm.farmer(plan, a).plots.every((p, i) => !p || farm.ripe(plan, p, i)))); })(Object.values(ripe).reduce((x, y) => x + y, 0)), farmBy: ripe, // three more than when they last looked, or all that somebody planted
-      market: [...this.journal.values()].some(e => e.h > (this.seen_.market ?? chain.height) && e.ev.some(x => ['sold', 'outbid', 'hat sold', 'offer', 'offerback'].includes(x.type) && own.includes(x.address))),
       fronk: !chain.pet || !this.mayFeed(own, selected) || this.cooks().some(c => c.enough) ? null : chain.pet.food < FULL * 0.2 ? 'red' : chain.pet.food < FULL * 0.9 ? 'yellow' : null, forum: newest > this.seen_.forum, news: this.unread() !== null || this.newHeadline(),
-      ranch: chain.ranch ? own.map(a => ranchNeeds(chain, a, this.seen_.eggs, ready.filter(o => o.from === a && RANCH_KINDS.includes(o.kind)))).find(x => x) || null : undefined,
       battle: this.canMove(outside, selected) && b.turn > this.seen_.battle,
     };
   }
-  look(what, wallet) {
+  /** When somebody last looked at one of the pages that belong to a wallet, as that wallet. */
+  lookedAt(a, what) { return this.seen_.of?.[a]?.[what] ?? (what === 'farm' ? 0 : this.seen_[what] ?? this.world.height); }
+  /** What waits for one wallet. `ripe`: how many crops. `fishing`: its rarest catch since it last looked, from 1. */
+  needs(a, chain, plan, ready) {
+    const since = this.lookedAt(a, 'fishing'), sold = this.lookedAt(a, 'market'), ripe = plan.sky ? this.ripeOf(a, plan) : 0, was = this.lookedAt(a, 'farm'); let top = 0, market = false;
+    // Harvested, so it counts from nothing again.
+    if (ripe < was) (this.seen_.of ??= {})[a] = { ...this.seen_.of?.[a], farm: ripe };
+    for (const e of this.journal.values()) if (e.h > Math.min(since, sold)) for (const x of e.ev) if (x.address === a) {
+      if (e.h > since && x.type === 'fish' && x.species !== undefined) top = Math.max(top, 1 + (x.shiny ? 9 : SPECIES[x.species].rarity));
+      if (e.h > sold && ['sold', 'outbid', 'hat sold', 'offer', 'offerback'].includes(x.type)) market = true;
+    }
+    return {
+      ripe, farm: ripe >= Math.min(ripe, was) + 3 || (ripe > Math.min(ripe, was) && farm.farmer(plan, a).plots.every((p, i) => !p || farm.ripe(plan, p, i))), // three more than when they last looked, or all they planted
+      fishing: top, since, fishingDone: this.runs.some(r => r.height > since && r.address === a), market, ranch: chain.ranch ? ranchNeeds(chain, a, this.seen_.eggs, ready.filter(o => o.from === a && RANCH_KINDS.includes(o.kind))) : 0,
+    };
+  }
+  look(what, wallet, topic) {
+    const all = isAddress(wallet) ? [wallet] : this.wallets.map(w => w.address), mark = f => { const of = this.seen_.of ??= {}; for (const a of all) of[a] = { ...of[a], [what]: f(a) }; for (const a of Object.keys(of).slice(0, -200)) delete of[a]; };
     if (what === 'bell') { this.seen_.bell = this.world.height; this.seen_.turn = this.world.battle?.turn ?? 0; if (this.hatSoon().length) this.seen_.hat = this.world.auction.no; this.seen_.quiet = this.notices().filter(n => n.kind === 'quiet').map(n => n.address); }
     else if (what === 'forum') this.seen_.forum = this.world.postCount;
-    else if (what === 'farm') { const { chain } = this.outlook(); this.seen_.farm = this.wallets.reduce((n, w) => n + this.ripeOf(w.address, chain), 0); }
-    else if (what === 'fishing' || what === 'market' || what === 'wall') this.seen_[what] = this.world.height;
-    else if (what === 'eggs') this.seen_.eggs = [...new Set([...this.wallets.map(w => w.address), wallet])].flatMap(a => (this.world.nests?.get(a)?.eggs ?? []).map(x => x.no));
+    // One topic, or all of them.
+    else if (what === 'topic') { const n = Number(topic); if (!this.world.forum.has(String(n))) throw new Error('That topic is gone'); this.seen_.topics = Object.fromEntries([...Object.entries(this.seen_.topics ?? {}).filter(([id]) => this.world.forum.has(id)), [n, this.world.postCount]]); }
+    else if (what === 'topics') { this.seen_.read = this.world.postCount; this.seen_.topics = {}; }
+    else if (what === 'farm') { const { chain } = this.outlook(); mark(a => this.ripeOf(a, chain)); }
+    else if (what === 'fishing' || what === 'market') mark(() => this.world.height);
+    else if (what === 'wall') this.seen_.wall = this.world.height;
+    else if (what === 'eggs') this.seen_.eggs = [...(isAddress(wallet) ? this.seen_.eggs ?? [] : []), ...all.flatMap(a => (this.world.nests?.get(a)?.eggs ?? []).map(x => x.no))].filter((x, i, l) => l.indexOf(x) === i).slice(-2000);
     else if (what === 'news') this.seen_.news = this.today - 1;
     else if (what === 'headline') { this.seen_.lead = this.headline(); this.seen_.leads = this.lead.keys; this.seen_.leadAt = this.world.height; }
     else if (what === 'battle') { this.seen_.battle = this.world.battle?.turn ?? 0; this.meet(this.world.battle?.on ?? []); }
@@ -2737,7 +2763,7 @@ export class FronkNode {
       battle: chain.battle && { ko, total, turned: total[0] !== total[1] && Math.sign(total[0] - total[1]) !== Math.sign(total[0] - ko[0] - total[1] + ko[1]), crit: lodes ? { by: who(lodes.address), h: lodes.h, damage: lodes.damage, down: !!lodes.fainted.length, move: MONSTERS[lodes.monster].moves[lodes.move].name, monster: MONSTERS[lodes.monster].name, foe: MONSTERS[lodes.foe].name } : null, moves: moves.filter(m => m.address).length, pot: ev.filter(e => e.type === 'fightpot').map(e => ({ by: who(e.address), amount: formatAmount(e.amount) })).at(-1) ?? null, best: top(most(moves.filter(m => m.address && scored(m)).map(m => [m.address, 1]))), hit: moves.filter(m => m.damage).sort((a, b) => b.damage - a.damage).slice(0, 1).map(m => ({ by: who(m.address), damage: m.damage, crit: m.crit, move: MONSTERS[m.monster].moves[m.move].name, monster: MONSTERS[m.monster].name, foe: MONSTERS[m.foe].name }))[0] ?? null },
       fishing: chain.fishDay && (xs => { const got = xs.filter(x => x.species !== undefined), best = got.reduce((m, x) => (!m || x.points > m.points ? x : m), null), paid = ev.filter(x => x.type === 'fishpot'), f = x => ({ by: who(x.address), fish: SPECIES[x.species].name, size: formatWeight(x.weight) });
         return { casts: xs.length, catches: got.length, best: best && { ...f(best), species: best.species }, shiny: got.filter(x => x.shiny).map(x => ({ ...f(x), species: x.species, h: x.h })), firsts: got.filter(x => x.first).map(f), legends: got.filter(x => SPECIES[x.species].rarity >= 4).sort((a, b) => b.points - a.points).slice(0, 4).map(f), legend: got.filter(x => SPECIES[x.species].rarity >= 4 && (x.first || x.record || SPECIES[x.species].rarity === MYTHIC)).map(x => ({ ...f(x), species: x.species, first: !!x.first, h: x.h })).sort((a, b) => (SPECIES[a.species].rarity === MYTHIC) - (SPECIES[b.species].rarity === MYTHIC)).at(-1) ?? null, records: got.filter(x => x.record && SPECIES[x.species].rarity > 1).slice(-3).map(f), paid: paid.length ? formatAmount(sum(paid)) : null, winner: paid.filter(x => x.species !== undefined).map(x => ({ ...f(x), species: x.species, amount: formatAmount(x.amount) })).at(-1) ?? null, drawn: paid.filter(x => x.of).map(x => ({ by: who(x.address), amount: formatAmount(x.amount), chance: Math.round(x.points * 1000 / x.of) / 10 })).at(-1) ?? null, busiest: top(most(xs.map(x => [x.address, 1]))) }; })(ev.filter(e => e.type === 'fish')),
-      farming: farmNews(chain, ev, who, most), ranch: ranchNews(chain, ev, who), posts: posts.length, topics, talked, tips: tips.length, tipped: formatAmount(sum(tips)), tip: best ? { from: who(best.from), to: who(best.to), amount: formatAmount(best.amount) } : null,
+      farming: farmNews(chain, ev, who, most), ranch: ranchNews(chain, ev, who), posts: posts.length, topics, talked, tips: tips.length, tipped: formatAmount(sum(tips)), tip: best ? { from: who(best.from), to: who(this.toWhom(best)) ?? null, amount: formatAmount(best.amount) } : null,
       pixels: of('paint').reduce((n, o) => n + o.n, 0), painters: top(most(of('paint').map(o => [o.from, o.n]))), names: of('name').filter(o => o.name).map(o => ({ ...who(o.from), as: o.name })), sent: of('transfer').length, moved: formatAmount(sum(of('transfer'))),
       expired: ev.filter(e => e.type === 'expired').map(e => ({ amount: formatAmount(e.amount), people: e.people }))[0] ?? null,
     };
@@ -2756,13 +2782,14 @@ export class FronkNode {
     };
     const tipping = new Map(); for (const op of ready) if (op.kind === 'tip') tipping.set(op.post, (tipping.get(op.post) ?? 0n) + op.amount);
     const rows = [...chain.forum].map(([id, v]) => row(id, v)), prices = { topic: formatAmount(TOPIC_PRICE), reply: formatAmount(REPLY_PRICE), chars: TEXT_CHARS, locked: String([...chain.locked.values()].reduce((n, x) => n + x, 0n)), opens: chain.playing(chain.height + 1) ? null : chain.playFrom, pinned, pins: !!this.mine(this.genesis.founder) };
+    const fresh = (r, id) => !r.yours && r.address !== wallet && !r.covered && r.id > Math.max(this.seen_.read ?? 0, this.seen_.topics?.[id] ?? 0);
     if (topic) {
       const top = rows.find(r => r.id === topic && !r.parent);
       if (!top) throw new Error('That topic is gone. Topics last about a month after their newest reply');
-      return { ...prices, waiting, topic: top, replies: rows.filter(r => r.parent === topic).sort((a, b) => a.id - b.id) };
+      return { ...prices, waiting, fresh: rows.some(r => (r.id === topic || r.parent === topic) && fresh(r, topic)), topic: top, replies: rows.filter(r => r.parent === topic).sort((a, b) => a.id - b.id) };
     }
-    const threads = new Map(rows.filter(r => !r.parent).map(r => [r.id, { ...r, replies: 0, newest: r.id, lastTime: r.time, lastBy: null }]));
-    for (const r of rows.sort((a, b) => a.id - b.id)) if (r.parent && threads.has(r.parent)) { const t = threads.get(r.parent); t.replies++; t.newest = r.id; t.lastTime = r.time; t.lastBy = r.name ?? r.address; }
+    const threads = new Map(rows.filter(r => !r.parent).map(r => [r.id, { ...r, replies: 0, newest: r.id, lastTime: r.time, lastBy: null, fresh: fresh(r, r.id) }]));
+    for (const r of rows.sort((a, b) => a.id - b.id)) if (r.parent && threads.has(r.parent)) { const t = threads.get(r.parent); t.replies++; t.newest = r.id; t.lastTime = r.time; t.lastBy = r.name ?? r.address; t.fresh ||= fresh(r, t.id); }
     return { ...prices, waiting, topics: [...threads.values()].sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.newest - a.newest) };
   }
   /** Roughly when a block was made. Exact for the blocks we have. */
@@ -2932,7 +2959,7 @@ export class FronkNode {
     const all = outside ? [...this.wallets, { ...outside, outside: true }] : this.wallets;
     const name = a => this.nameOf(a) ?? all.find(w => w.address === a)?.name;
     selected = all.some(w => w.address === selected) ? selected : this.wallets[0].address;
-    const row = (op, height, time) => ({ kind: op.kind, ...extras(op), name: op.name, from: op.from, to: op.to, fromName: name(op.from), toName: name(op.to), amount: formatAmount(op.amount), height, ...(time && { time }) }), dayOf = t => new Date(t * 1000).toDateString();
+    const row = (op, height, time) => ({ kind: op.kind, ...extras(op), name: op.name, from: op.from, to: this.toWhom(op), fromName: name(op.from), toName: name(this.toWhom(op)), amount: formatAmount(op.amount), height, ...(time && { time }) }), dayOf = t => new Date(t * 1000).toDateString();
     const mine = op => op.from === selected || op.to === selected;
     // Rewards come almost every block, so a run of them between transfers becomes one line.
     const history = [], blocks = this.known();
@@ -3103,7 +3130,7 @@ export class FronkNode {
         else if (pathname === '/api/asked') return reply(200, this.weighAsk(input));
         else if (pathname === '/api/prepare') return reply(200, this.prepareOutside(input));
         else if (pathname === '/api/submit') await this.submitOutside(input);
-        else if (pathname === '/api/seen') this.look(input.what, input.wallet);
+        else if (pathname === '/api/seen') this.look(input.what, input.wallet, input.topic);
         else if (pathname === '/api/pin') await this.pinTopic(input);
         else if (pathname === '/api/orenames') { if (!this.oreNames) throw new Error('This node doesn’t use ORE names'); return reply(200, this.oreNames.turn(input.on === true)); }
         else if (pathname === '/api/orechat') return reply(200, this.oreChat.turn(input.on === true));

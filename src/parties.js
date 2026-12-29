@@ -12,11 +12,11 @@ const STATES = ['minting', 'mining', 'complete', 'dissolved', 'refunding', 'refu
 const whole = x => (Number.isSafeInteger(x) && x >= 0 ? x : null), amount = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 1e12 ? x : null);
 const slugOf = x => (typeof x === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(x) ? x : null), addressOf = x => (typeof x === 'string' && isAddress(x) ? x : null);
 const timeOf = x => { const t = typeof x === 'string' ? Date.parse(x) : NaN; return Number.isFinite(t) ? Math.round(t / 1000) : null; };
-/** Plain words, without line breaks, invisible signs or text that runs backwards. */
+/** Plain words, without line breaks, invisible signs or text that runs backwards. `hidden` is what stands in for offensive ones, or null to leave them. */
 export function plain(x, most = 40, hidden = 'Name hidden') {
   if (typeof x !== 'string') return null;
   const t = x.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\p{M}{3,}/gu, '').replace(/\s+/g, ' ').trim();
-  if (!t) return null; if (!t.split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(decent)) return hidden;
+  if (!t) return null; if (hidden !== null && !t.split(/[^\p{L}\p{N}]+/u).filter(Boolean).every(decent)) return hidden;
   return [...t].length > most ? [...t].slice(0, most - 1).join('') + '…' : t;
 }
 const assetsOf = a => ({ sol: amount(a?.sol), unrefined: amount(a?.unrefinedOre), refined: amount(a?.refinedOre) });

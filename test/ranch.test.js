@@ -41,10 +41,10 @@ class Twin {
     if (o.kind === 'egg') { costs(R.EGG); if (nest.eggs.length >= R.NEST) no('full'); nest.eggs.push([++this.eggs, 0]); }
     else if (o.kind === 'hatch') { const i = nest.eggs.findIndex(e => e[0] === o.egg); if (i < 0) no('no egg'); const [, parent] = nest.eggs[i]; costs(parent ? R.HATCH : 0n); const s = nest.herd.indexOf(0); if (s < 0) no('three'); nest.eggs.splice(i, 1); nest.herd[s] = ++this.born; this.jobs.push({ hatch: this.born, parent, by: a }); }
     else if (o.kind === 'nourish') {
-      const z = live(); costs(0n); if (z.full >= R.MEALS_FULL) no('full'); if (z.nap) no('asleep'); let food, times = 1;
-      if (o.trophy) { const t = this.tank.get(a) ?? [], i = t.findIndex(f => f.no === o.trophy); if (i < 0) no('no fish'); const [f] = t.splice(i, 1); food = f.spot < 0 ? 7 : 8 + f.spot; times = 4; if (f.shiny && !z.shiny) { z.shiny = true; this.said.push(['glows', a, z.id]); } }
-      else { const s = this.store.get(a), key = o.food; if (!(s.get(key) > 0)) no('out'); s.set(key, s.get(key) - 1); food = key < 8 ? key : key < 18 ? key - 10 : 8 + SPOT[key - 20]; if (key >= 10 && key < 18) times = 4; }
-      R.eat(z, food, times);
+      const z = live(); costs(0n); if (z.full >= R.MEALS_FULL) no('full'); if (z.nap) no('asleep'); let food, times = 1, kind = -1;
+      if (o.trophy) { const t = this.tank.get(a) ?? [], i = t.findIndex(f => f.no === o.trophy); if (i < 0) no('no fish'); const [f] = t.splice(i, 1); kind = f.kind; food = f.spot < 0 ? 7 : 8 + f.spot; times = 4; if (f.shiny && !z.shiny) { z.shiny = true; this.said.push(['glows', a, z.id]); } }
+      else { const s = this.store.get(a), key = o.food; if (!(s.get(key) > 0)) no('out'); s.set(key, s.get(key) - 1); food = key < 8 ? key : key < 18 ? key - 10 : 8 + SPOT[key - 20]; if (key >= 10 && key < 18) times = 4; if (key >= 20) kind = key - 20; }
+      R.eat(z, food, times, kind);
     } else if (o.kind === 'cuddle') { const z = live(); costs(0n); if (z.pet && now - z.pet < R.PET_WAIT) no('wait'); if (z.nap) no('asleep'); R.pet(z, now); }
     else if (o.kind === 'drill') { costs(R.DRILL); const z = live(); if (z.nap) no('asleep'); this.jobs.push({ job: R.beginDrill(z, o.stat, o.hard), id: z.id, by: a }); }
     else if (o.kind === 'callit') { costs(U); const z = mine(); if (o.name === 'fuck' || o.name.length < 1) no('name'); z.name = o.name; }

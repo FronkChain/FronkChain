@@ -19,7 +19,7 @@ You need [Node.js](https://nodejs.org) 22 or newer. In the FronkChain folder:
 cd builders
 npm install        (once)
 npm run build      turns apps/*.ts into out/*.wasm, and says what each one costs
-npm test           runs them on a pretend chain in memory
+npm test           tries the guest book on a pretend chain in memory
 ```
 
 Now try it for real, on a demo chain with made-up rounds and made-up FRONK. In the FronkChain folder:
@@ -38,6 +38,15 @@ node builders/serve.mjs           (shows builders/site at http://localhost:4060)
 
 Open http://localhost:4060, connect, and sign the guest book.
 
+The demo chain is made up, and gone when you stop it.
+
+## Putting it on the real chain
+
+1. Stop the demo, and start FronkChain the way you always do. It has to be up to date, and the wallet needs the FRONK that `npm run build` named.
+2. In a second window: `node fronk.js publish path/to/your.wasm updatable` (or `fixed`). It says what it costs and asks first.
+3. A few minutes later, `node fronk.js apps` shows your app and its number.
+4. Put that number and your own `door` into your page: see "Your website" below.
+
 ## Writing the rules
 
 Apps are written in [AssemblyScript](https://www.assemblyscript.org), which looks like TypeScript. Start from `apps/guestbook.ts`. `apps/pond.ts` is a small game with a pot, luck and a daily winner. Other languages work too if they make plain WebAssembly without floating point numbers.
@@ -54,7 +63,7 @@ What it can do, from `lib/fronk.ts`:
 
 | | |
 |---|---|
-| `caller()`, `amount()`, `input()` | who, how much FRONK they sent (in millionths), and up to 600 bytes they sent along |
+| `caller()`, `amount()`, `input()` | who, how much FRONK they sent (in millionths), and up to 570 bytes they sent along |
 | `keep(name, value)`, `read(name, size)`, `drop(name)` | its notes: names up to 64 bytes, values up to 1,024 |
 | `pay(who, amount)`, `burn(amount)` | its own FRONK only |
 | `balance()`, `spare()` | what it holds, and what it could still pay out |
@@ -81,7 +90,45 @@ What it can do, from `lib/fronk.ts`:
 | Putting it on the chain | 0.001 FRONK a byte, after squeezing. |
 | Keeping notes | Free, but the app has to hold 0.0002 FRONK for each byte. That's free again when the note is dropped. |
 
+See "Longer things" for what doesn't fit in one call.
+
 Limits: 5 million steps a call, 20 million a block, 256 KB of program, 4 MB of memory. In your tests, a block's `events` say how many steps each call took.
+
+## Longer things
+
+One call brings at most 570 bytes, and one note holds 1,024. An article or a list has to come in pieces. From the terminal that takes one command and one yes:
+
+```
+node fronk.js use 1 "Hello" 0.1            a short text, with 0.1 FRONK
+node fronk.js sendfile 1 article.txt       a whole file, in as many calls as it takes
+node fronk.js sendfile 1 article.txt 2     the same, with 2 FRONK for the app
+```
+
+`sendfile` sends up to 56,200 bytes, 562 at a time, and each call costs the usual 0.01 FRONK. In the app, `piece()` reads one of them:
+
+```ts
+import { caller, drop, fail, i32At, keep, name, number, output, piece, put, put32, read } from "../lib/fronk";
+const OWNER = name(79), STATE = name(83);                 // who may write; which file, how many pieces, the last one that came
+
+export function call(): void {
+  const me = caller(), owner = read(OWNER, 32);
+  if (i32At(owner, 0) == 0) keep(OWNER, me);              // whoever is first owns it. Do that right after publishing
+  else for (let i = 0; i < 32; i++) if (owner[i] != me[i]) fail("only the owner can write here");
+  const p = piece(), s = read(STATE, 12);
+  if (p.no == 1) { put32(s, 0, p.file); put32(s, 4, p.parts); }
+  else if (i32At(s, 0) != p.file || i32At(s, 8) != p.no - 1) fail("the pieces have to come in order");
+  put32(s, 8, p.no); keep(STATE, s); keep(number(80, p.no), p.data);
+}
+export function view(): void {
+  const s = read(STATE, 12), n = i32At(s, 4); if (!n || i32At(s, 8) != n) return; // nothing to show until all of it is there
+  const all = new StaticArray<u8>(n * 562); for (let i = 1; i <= n; i++) put(all, (i - 1) * 562, read(number(80, i), 562)); output(all); // (it ends in zeros)
+}
+```
+
+- **The app has to hold FRONK for what it keeps:** 0.0002 for each byte, so about 2 FRONK for 10,000 bytes. Send enough along the first time, or the pieces are refused. It stays there for the next file.
+- **Say who may write.** Without that, a stranger can fill your app with their own files.
+- **If it stops halfway,** the terminal says which piece to go on with. A file that's sent again has the same number in `piece().file`, and a changed one has another.
+- On a website, people approve every call. Good for a line or a move, and tiring for an article.
 
 ## Your website
 

@@ -69,6 +69,7 @@ test('the chat: off at first, odd messages left out, removed ones go, and troubl
   t = 22_000; status = 429; const v = await c.view(''); assert.equal(v.messages.length, 3); assert.match(v.trouble, /can’t be reached/); t = 33_000; await c.view(''); assert.equal(asked, 3, 'it waits');
   for (const bad of [null, {}, person(0), person('5'), person(5, { authority: 'x' }), person(5, { text: 7 }), person(5, { text: ' \u202E ' }), person(5, { ts: -1 })]) assert.equal(messageOf(bad), null);
   const x = messageOf(person(6, { text: '<b>\u202Eabc\n' + 'y'.repeat(5000), reactions: { heart: 2, fire: -1, evil: 9 }, reply_to_text: 'z', reply_to_username: null, profile_photo_url: FACE })); assert.equal([...x.text].length, 1000); assert.ok(!/[\u202E\n]/.test(x.text)); assert.deepEqual(x.faces, [['❤️', 2]]); assert.deepEqual(x.to, { id: null, name: null, text: 'z' }); assert.equal(x.pic, FACE.split('/').at(-1));
+  { const rude = messageOf(person(6, { text: 'what the shit', username: 'shithead', reply_to_text: 'oh shit' })); assert.deepEqual([rude.text, rude.name, rude.to.text], ['what the shit', 'shithead', 'oh shit'], 'ORE looks after its own chat'); }
   for (const u of ['http://127.0.0.1/x.png', FACE.replace('https', 'http'), FACE.replace(VAULT, PDA), FACE + '?x', FACE.replace('0a1b', '../a'), 'https://evil.example/' + FACE, 7]) assert.equal(messageOf(person(6, { profile_photo_url: u })).pic, null);
 });
 test('the chat: earlier messages', async () => {

@@ -11,8 +11,8 @@ import { ate, canEat, eating, petNo } from "./pup";
 import { s32, s64, s8, say, sBytes, sWho } from "./say";
 import { ANY, CROP, EASY, NEED } from "./tables";
 
-const PLOTS = 25, FIELDS = 5, CROPS = 8, GOLD = 10, NOTHING = 255, GOLDEN = 300, FIELD_LEVEL = 20, WEEK = 7 * 1108, START = 1000;
-const RENTS: StaticArray<i64> = [15 * FRONK, 40 * FRONK, 100 * FRONK, 250 * FRONK];
+const PLOTS = 25, FIELDS = 5, CROPS = 8, GOLD = 10, NOTHING = 255, GOLDEN = 300, WEEK = 7 * 1108, START = 1000;
+const RENTS: StaticArray<i64> = [15 * FRONK, 40 * FRONK, 100 * FRONK, 250 * FRONK], LEVELS: StaticArray<i32> = [20, 30, 40, 50];
 const FISH_FILLS: StaticArray<i32> = [5, 11, 22, 37, 57, 91], CROP_FILLS: StaticArray<i32> = [1, 1, 2, 2, 3, 3, 4, 4], GOLD_FILLS = 22;
 export function level(xp: i64): i32 { let lo = 1, hi = 99; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (i64(NEED[m]) <= xp) lo = m; else hi = m - 1; } return lo; }
 
@@ -92,20 +92,21 @@ const GROWN = name(71);                                            // "G": the s
 function bake(o: StaticArray<u8>): void { const s = sky(); keep(number(111, s.from + s.oven), o); s.oven++; }
 /** Points count three times: for today's draw, for the season, and as experience (which whoever calls this has added already). */
 function tickets(who: StaticArray<u8>, f: Farmer, xp: i32): void { const d = day(), s = sky(); if (f.scoreDay != d.no) { f.scoreDay = d.no; f.score = 0; f.scoreAt = s.people++; } f.score += xp; lots(121, f.scoreAt, who, f.score, xp); climb(GROWN, who, f.points); }
+/** By rarity: rare, epic, legendary, and the ones nobody talks about, which ripen anything. */
+const RICH: StaticArray<i32> = [12, 24, 60, 1000];
 export function compost(x: StaticArray<u8>): void {
   free(); const who = caller(), field = byte(x, 1), crop = byte(x, 2), no = int(x, 3), f = farmer(who); sky();
   if (field >= FIELDS || !mine(field)) fail("that field isn't yours right now");
   if (no ? crop != NOTHING : crop >= CROPS) fail("choose a rare fish or a golden crop");
-  let what = GOLD + crop, quarters = 2;                            // half of what each plot needs, more for an epic one, and all of it for the rarest
-  if (no) { const t = tank(who), i = findFish(t, no); if (i64At(t, i * ONE + 45)) fail("that one is far too special for that"); what = 100 + i32(t[i * ONE + 4]); quarters = min(4, max(2, fish(i32(t[i * ONE + 4]), 1))); setTank(who, without(t, i), t.length / ONE, i); }
+  let what = GOLD + crop, n = 24;                                   // water for each plot, like the heap gives: src/village.js has the same numbers
+  if (no) { const t = tank(who), i = findFish(t, no); if (i64At(t, i * ONE + 45)) fail("that one is far too special for that"); const k = i32(t[i * ONE + 4]); what = 100 + k; n = RICH[max(2, fish(k, 1)) - 2]; setTank(who, without(t, i), t.length / ONE, i); }
   else { store(who); if (has(GOLDEN_AT + crop) < 1) fail("you don't have that one"); add(GOLDEN_AT + crop, -1); keepStore(who); }
-  let any = false;
-  for (let i = field * PLOTS; i < (field + 1) * PLOTS; i++) { const p = plot(i); if (p && !ripe(i)) { setPlot(i, p - (CROP[cropOf(p) * 3 + 1] * quarters + 3) / 4); any = true; } }
-  if (!any) fail("nothing is growing there"); keepFarmer(who); say(11); sWho(who); s8(field); s8(what);
+  if (!pour(field * PLOTS, (field + 1) * PLOTS, n)) fail("nothing is growing there"); keepFarmer(who); say(11); sWho(who); s8(field); s8(what);
 }
 export function rent(x: StaticArray<u8>): void {
   const who = caller(), field = byte(x, 1), f = farmer(who); if (field < 1 || field >= FIELDS) fail("there is no such field");
-  if (level(f.xp) < FIELD_LEVEL) fail("extra fields take farming level 20"); if (field > 1 && !mine(field - 1)) fail("rent the one before it first");
+  // Whoever has it already may keep it, from before each field had a level of its own.
+  if (level(f.xp) < LEVELS[field - 1] && !mine(field)) fail("that field takes a higher farming level"); if (field > 1 && !mine(field - 1)) fail("rent the one before it first");
   costs(RENTS[field - 1]); if (until(field - 1) >= height() + WEEK) fail("it's rented for more than a week already");
   put32(page, 32 + (field - 1) * 4, max(until(field - 1), height() - 1) + WEEK); keepFarmer(who);
 }

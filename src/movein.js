@@ -100,7 +100,8 @@ const SECOND = 'e3d9a0c863ef4af7d0a57fc960001c8bf6602a7f36c5940a8e17da6df7ef529f
 export { MOVED };
 /** Versions of the games that the one in this download may replace. */
 const THIRD = '297aa51d8a684a81d2bb624bef3599ecb2cdf0f4d288e6f2905490c8a57a2f2e'; // what 0.16.5 brought, in case its update was published
-export const OLD_GAMES = [MOVED, SECOND, THIRD];
+const FOURTH = 'a0816976afff5aaa87d3201493b26a8cfbbdc3d4c31c9018498bc85e6a50ddff'; // what 0.17.0 brought
+export const OLD_GAMES = [MOVED, SECOND, THIRD, FOURTH];
 let code = null;
 function program() {
   if (!code) { const b = fs.readFileSync(new URL('../fronkonomy/fronkonomy.br', import.meta.url)); if (codeHash(b) !== MOVED) throw new Error('The file fronkonomy/fronkonomy.br is damaged. Download FronkChain again'); code = b; }

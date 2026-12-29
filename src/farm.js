@@ -31,7 +31,7 @@ export const CROPS = [['Carrot', 1, 4, 20], ['Potato', 8, 8, 40], ['Corn', 18, 1
 export const PLOTS = 25, NOTHING = 255, GOLD = 10; // a golden crop has 10 on top of its number
 export const GOLDEN = 300;                    // one in this many
 /** A week's rent for each extra field, all of it destroyed. */
-export const RENTS = [15n, 40n, 100n, 250n].map(x => x * UNIT), FIELD_LEVEL = 20;
+export const RENTS = [15n, 40n, 100n, 250n].map(x => x * UNIT), FIELD_LEVEL = 20, FIELD_LEVELS = [20, 30, 40, 50];
 const START = 1000;                           // rain is counted from here, so that compost can never take a plot below zero
 export const newSky = () => ({ water: Array(PLOTS).fill(START), sol: '0', tile: null, hard: false });
 /** Where the FRONK for seeds goes, in %: to the day's harvest pot and the season's. The rest is destroyed. */

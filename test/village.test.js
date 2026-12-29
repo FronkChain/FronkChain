@@ -97,11 +97,12 @@ test('while somebody cooks for Fronk the light goes out, unless that isn’t eno
 
 // ---------------------------------------------------------------- what came with 0.16.5
 const fishFor = (w, k, species) => { const b = Buffer.alloc(2 + species.length * 54); b.writeUInt16LE(species.length, 0); species.forEach((s, i) => { const at = 2 + i * 54; b.writeInt32LE(900 + i, at); b[at + 4] = s; b.writeInt32LE(S.SPECIES[s].min + 1, at + 5); b.writeInt32LE(1, at + 9); Buffer.from(b58decode(k.address)).copy(b, at + 13); }); w.chain.appData.set(`1:${Buffer.concat([Buffer.from('t'), b58decode(k.address), Buffer.from([0])]).toString('hex')}`, b.toString('hex')); };
-test('composting one fish: half for a rare one, three quarters for an epic one, everything for a legendary one', () => {
-  const w = world(), [a] = w.folk, of = n => S.SPECIES.findIndex(s => s.rarity === n && s.spot >= 0); w.tile = 24; w.xp(a, xpOf(40)); fishFor(w, a, [of(2), of(3), of(4), of(4)]);
-  const give = i => w.do(a, { kind: 'compost', field: 0, crop: F.NOTHING, fish: 900 + i }), first = () => waters(w, a)[0], replant = () => { w.note('f', a, b => { for (let i = 0; i < 25; i++) b.writeInt32LE(0, 72 + i * 4); return 172; }); assert.equal(plant(w, a, 3, 20), null); w.go(); };
-  replant(); assert.equal(first(), 0); assert.equal(give(0), null); assert.equal(first(), 12); replant(); assert.equal(give(1), null); assert.equal(first(), 18); replant(); assert.equal(give(2), null); assert.equal(first(), 24);
-  assert.match(give(3), /nothing is growing/, 'a ripe field doesn’t eat a fish'); assert.equal(S.tankOf(w.games(), a.address).length, 1);
+test('composting one fish gives water by its rarity: 12 for each plot from a rare one, 24 from an epic one or a golden crop, 60 from a legendary one', () => {
+  const w = world(), [a] = w.folk, of = n => S.SPECIES.findIndex(s => s.rarity === n && s.spot >= 0); w.tile = 24; w.xp(a, xpOf(85)); fishFor(w, a, [of(2), of(3), of(4), of(4)]);
+  const give = i => w.do(a, { kind: 'compost', field: 0, crop: F.NOTHING, fish: 900 + i }), first = () => waters(w, a)[0], clear = () => w.note('f', a, b => { for (let i = 0; i < 25; i++) b.writeInt32LE(0, 72 + i * 4); return 172; }), sow = crop => { clear(); assert.equal(plant(w, a, crop, 20), null); w.go(); };
+  assert.deepEqual(V.COMPOST.slice(2, 5), [12, 24, 60]); sow(7); assert.equal(first(), 0); assert.equal(give(0), null); assert.equal(first(), 12); assert.equal(give(1), null); assert.equal(first(), 36); assert.equal(give(2), null); assert.equal(first(), 96);
+  w.stock(a, [[11, 1]]); w.note('c', a, b => { b.writeInt32LE(1, 8 * 4); return 400; }); assert.equal(w.do(a, { kind: 'compost', field: 0, crop: 0, fish: 0 }), null); assert.equal(first(), 96 + V.GOLDEN_COMPOST);
+  sow(0); assert.equal(give(3), null); assert.equal(first(), F.CROPS[0].water, 'never more than it takes'); sow(0); assert.match(give(9), /./);
 });
 test('a wild egg can go back for five seeds, but not one that a fronkling left', () => {
   const w = world(), [a, b] = w.folk; w.xp(a, xpOf(20)); w.note('N', a, x => { x.writeInt32LE(2, 20); x.writeInt32LE(5, 24); x.writeInt32LE(0, 28); x.writeInt32LE(6, 32); x.writeInt32LE(3, 36); return 88; });

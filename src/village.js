@@ -13,6 +13,8 @@ export const starsOf = (crop, n) => STEPS.filter(k => n >= STARS[crop] * k).leng
 export const yardOf = (chain, address) => { const y = chain.yards?.get(address) ?? NEW; return y.known ? y : { ...y, grown: y.grown.map((n, i) => (i ? n : n + F.farmer(chain, address).harvested)) }; }; // all that was grown before counts as carrots
 /** What one of something is worth in the heap, in an order and to the town: the water it took. */
 export const worth = code => (code < FISH ? F.CROPS[code].water : SPECIES[code - FISH].rarity ? 20 : 10);
+/** Water for each plot from one rare fish, by its rarity, or from one golden crop. */
+export const COMPOST = [0, 0, 12, 24, 60, 1000], GOLDEN_COMPOST = 24;
 export const thing = code => (code < FISH ? F.CROPS[code].name : SPECIES[code - FISH].name);
 const mix = (a, b) => { let h = a ^ Math.imul(b + 1, 0x5E3779B1); h = Math.imul(h ^ h >>> 15, 0x05EBCA6B); h = Math.imul(h ^ h >>> 13, 0x42B2AE35); return (h ^ h >>> 16) & 0x7fffffff; };
 const few = (points, each) => { const n = Math.max(1, Math.floor(points / each)); return n > 9 ? Math.floor(n / 5) * 5 : n; };

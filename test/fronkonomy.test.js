@@ -100,11 +100,13 @@ class Both {
     const app = A.readApp(w.chain, 1), trust = (old.auction?.bid ?? 0n) + [...old.tenders.values()].reduce((n, v) => { const p = BigInt(v.split('|')[0]); return n + p + p * 5n / 100n; }, 0n), owes = old.fishPot + old.seasonPot + old.harvestPot + old.growPot + trust + (g.fightPot?.amount ?? 0n), holds = w.chain.balance(app.address) - A.holdFor(app.room) - owes; assert.ok(holds >= 0n && holds <= 201n * U, `block ${h}: ${C.formatAmount(holds)} left over`);
   }
 }
+// Composting and the levels that open a field have changed on purpose since: test/village.test.js looks at those.
+const LATER_LEVELS = [20, 30, 40, 50];
 /** Something somebody could want to do, often allowed and sometimes not. */
 function wish(both, k, r) {
   const { old, F, W, B, P } = both, me = k.address, h = old.height + 1, others = both.w.folk.filter(x => x !== k), a = F.angler(old, me), f = W.farmer(old, me), s = W.store(old, me), tank = F.tankOf(old, me), stalls = [...old.stalls].map(([n, v]) => [Number(n), W.readStall(v)]), pick = l => (l.length ? r.pick(l) : null), some = (l, else_) => pick(l) ?? else_;
   const have = s.crops.flatMap((n, i) => (n ? [i] : [])), gold = s.golden.flatMap((n, i) => (n ? [i] : [])), hats = [...old.wardrobe].filter(([, v]) => v.split('|')[1] === me).map(([n]) => Number(n)), pan = [...s.fish].filter(x => x[1]).map(x => x[0]), odd = !r(12);
-  const kind = r.pick(['cast', 'cast', 'cast', 'move', 'move', 'rod', 'bait', 'givefish', 'release', 'farm', 'farm', 'farm', 'compost', 'rent', 'cook', 'cook', 'feed', 'christen', 'sell', 'sell', 'unsell', 'buy', 'offer', 'offer', 'unoffer', 'accept', 'accept', 'bid', 'wear', 'post', 'post', 'tip', 'flag', 'paint', 'icon']);
+  const kind = r.pick(['cast', 'cast', 'cast', 'move', 'move', 'rod', 'bait', 'givefish', 'release', 'farm', 'farm', 'farm', 'rent', 'cook', 'cook', 'feed', 'christen', 'sell', 'sell', 'unsell', 'buy', 'offer', 'offer', 'unoffer', 'accept', 'accept', 'bid', 'wear', 'post', 'post', 'tip', 'flag', 'paint', 'icon']);
   const field = r(5), crop = r(20) ? pick(W.CROPS.map((_, i) => i).filter(i => W.CROPS[i].level <= W.level(f.xp))) : r(8), dish = old.farmDay ? r.pick(old.farmDay.craves) : [0, 0];
   switch (kind) {
     case 'cast': { const spot = odd ? r(5) : r(Math.min(5, a.rod)), bait = [0, 1, 2, 3][r(4)]; return { kind, block: h, spot, tile: r(25), wide: !!r(2), bait, amount: F.CAST_PRICE }; }
@@ -114,7 +116,7 @@ function wish(both, k, r) {
     case 'givefish': return { kind, fish: some(tank, { id: 3 }).id, to: odd ? me : r.pick(others).address, amount: 0n }; case 'release': return r(4) ? null : { kind, fish: some(tank, { id: 3 }).id, amount: 0n };
     case 'farm': { if (!r(4)) return { kind, crop: W.NOTHING, mask: W.toMask([]), amount: 0n }; const plots = Array.from({ length: 25 }, (_, i) => field * 25 + i).filter(() => r(3)), cost = W.CROPS[crop].price * BigInt(plots.length); return { kind, crop, mask: W.toMask(plots), amount: odd ? cost + 1n : cost }; }
     case 'compost': { const rare = tank.filter(x => F.SPECIES[x.species].rarity === 2), fish = r(2) && rare.length ? r.pick(rare).id : 0; return { kind, field: r(3) ? 0 : field, fish, crop: fish ? W.NOTHING : some(gold, 0), amount: 0n }; }
-    case 'rent': { const n = 1 + r(4); return { kind, field: n, amount: W.RENTS[n - 1] }; }
+    case 'rent': { const n = 1 + r(4), l = LATER_LEVELS[n - 1]; if (W.level(f.xp) >= 20 && W.level(f.xp) < l) return null; return { kind, field: n, amount: W.RENTS[n - 1] }; }
     case 'cook': { const trophy = !r(3) && tank.length ? r.pick(tank).id : 0, fish = trophy ? W.NOTHING : r(2) ? some(pan, W.NOTHING) : s.fish.get(dish[0]) ? dish[0] : W.NOTHING, one = () => (!r(9) && gold.length ? r.pick(gold) + 10 : some(have, 0)); return { kind, pet: old.pet?.n ?? 1, fish, trophy, first: s.crops[dish[1]] ? dish[1] : one(), second: one(), third: one(), amount: 0n }; }
     case 'feed': return { kind, pet: (old.pet?.n ?? 1) - (odd ? 1 : 0), amount: P.MEAL_PRICE }; case 'christen': return r(20) ? null : { kind, pet: old.pet?.n ?? 1, name: r.pick(['Biscuit', 'fuck', 'ab', 'founder', 'Rex9']), amount: P.CHRISTEN_PRICE };
     case 'sell': { const what = r(3), item = what === 0 ? some(tank, { id: 9 }).id : what === 1 ? some(gold, 1) : some(hats, 1); return { kind, what, item, price: r.pick([10_000, 1_000_001, 7_777_777, 30_000_000]) + (odd ? -9999 : 0), amount: 0n }; }
@@ -156,7 +158,7 @@ test('Fronkonomy as an app is the same as Fronkonomy always was', { timeout: 1_2
   // Two people keep him alive for more than a week, and then nobody does.
   if (process.env.QUIET !== '0') { for (let i = 0; i < 8200; i++) { const p = both.old.pet, k = w.folk.slice(0, 2).find(x => x.address !== p.last); step(p.food < 40_000 && both.old.fishDay ? [[k, { kind: 'feed', pet: p.n, amount: both.P.MEAL_PRICE }]] : r(60) ? [] : crowd(1).filter(([, o]) => o.kind !== 'cook')); } for (let i = 0; i < 700; i++) step([]); }
   both.same(); console.log(JSON.stringify({ allowed: both.took, refused: both.no, steps: both.steps, happened: tally, keeps: A.readApp(w.chain, 1).room, people: w.folk.length }));
-  for (const t of ['fish', 'harvest', 'golden', 'meal', 'move', 'draw', 'drop', 'socks', 'died', 'sold', 'offer', 'offerback', 'outbid', 'hat sold', 'fishpot', 'seasonpot', 'harvestpot', 'growpot', 'season', 'compost', 'release']) assert.ok(tally[t], `${t} never happened`);
+  for (const t of ['fish', 'harvest', 'golden', 'meal', 'move', 'draw', 'drop', 'socks', 'died', 'sold', 'offer', 'offerback', 'outbid', 'hat sold', 'fishpot', 'seasonpot', 'harvestpot', 'growpot', 'season', 'release']) assert.ok(tally[t], `${t} never happened`);
 });
 
 test('the board a page shows is the one the app uses', async () => {

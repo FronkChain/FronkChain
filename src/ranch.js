@@ -16,6 +16,9 @@ export const FOOD = [
   [[6], [3, 0, 0, 0, 0, 1]], [[7], [0, 0, 0, 0, 4, 0]], [[8], [0, 0, 1, 0, 0, 3]], [[9], [1, 0, 0, 3, 0, 0]], [[10], [0, 0, 0, 4, 0, 0]], [[11], [-1, 0, 0, 0, 5, 0]], [[12], [0, 0, 5, 0, 0, 0]], [[0, 5, 6, 8, 9, 12], [1, 1, 1, 1, 1, 1]],
   [[0], [0, 3, 0, 0, 1, 0]], [[1], [4, 0, 0, 0, 0, 0]], [[2], [0, 4, 0, 0, 0, 0]], [[3, 4], [-1, 1, 0, 4, 0, 0]], [[5], [0, 0, 0, 0, 0, 4]],
 ];
+/** What a fish adds: something for the water it's from, and by its number in fishing.js something of its own. (The rarest ones have a bit of everything instead.) */
+export const WATER = [1, 0, 1, 3, 5], MAIN = 3, TWIST = 1, RICH = 2, TWISTS = [3, 4, 3, 2, 1, 2, 3, 4, 0, 2, 3, 4, 0, 5, 0, 4, 0, 1, 3, 2, -1, 0, 5, 3, 5, 3, 5, 1, 4, 1, 4, -1, -1, -1, -1, 4, 4, 4, 5, 2, 2];
+export const addsOf = (food, fish = -1) => (food < 8 || !(TWISTS[fish] >= 0) ? FOOD[food][1] : STATS.map((_, i) => (WATER[food - 8] === i ? MAIN : 0) + (TWISTS[fish] === i ? TWIST : 0)));
 export const LEVELS = [3, 8, 15], levelOf = n => (n >= 15 ? 3 : n >= 8 ? 2 : n >= 3 ? 1 : 0);
 export const TEMPERS = ['Still finding itself', 'Fierce', 'Sweet', 'Steady'];
 const div = (a, b) => Math.trunc(a / b), clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -77,16 +80,16 @@ function growUp(z) {
 
 // ---------------------------------------------------------------- looking after it
 export const MEAL = 280, MEALS_FULL = 900;                          // how full a meal makes it, and when it won't eat any more
-/** `food`: a crop 0 to 7 or 8 to 12 for a fish. `times`: 1, or 4 for a golden crop or a rare fish. */
-export function eat(z, food, times) {
-  const [brings, adds] = FOOD[food]; for (const t of brings) z.traits[t] = Math.min(25, z.traits[t] + (food === 7 ? (times > 1 ? 2 : 1) : times));
-  z.stats = z.stats.map((s, i) => clamp(s + adds[i] * (times > 1 ? 3 : 1) * (s < 600 ? 1 : 0) - (adds[i] < 0 && s >= 600 ? -adds[i] : 0), 1, 999)); z.full = Math.min(1000, z.full + MEAL);
+/** `food`: a crop 0 to 7 or 8 to 12 for a fish, and then `fish` says which. `times`: 1, or 4 for a golden crop or a rare fish. */
+export function eat(z, food, times, fish) {
+  const [brings] = FOOD[food], adds = addsOf(food, fish); for (const t of brings) z.traits[t] = Math.min(25, z.traits[t] + (food === 7 ? (times > 1 ? 2 : 1) : times));
+  z.stats = z.stats.map((s, i) => clamp(s + adds[i] * (times > 1 ? RICH : 1) * (s < 600 ? 1 : 0) - (adds[i] < 0 && s >= 600 ? -adds[i] : 0), 1, 999)); z.full = Math.min(1000, z.full + MEAL);
   z.mood = clamp(z.mood + (food === z.like ? 150 : food === z.hate ? -120 : 40), 0, 1000); z.bond = Math.min(1000, z.bond + (food === z.like ? 8 : 4)); z.hungry = 0;
 }
 export let PET_WAIT = 185;                                           // blocks: four hours
 /** Playing with it. */
 export function pet(z, now) { z.mood = Math.min(1000, z.mood + 110); z.bond = Math.min(1000, z.bond + 6); z.played++; z.pet = now; }
-export const LIGHT = 180, HARD = 320;
+export const LIGHT = 180, HARD = 320, HARD_GAIN = 28, HARD_COSTS = 1, PROUD = 40; // what each takes out of it, what a hard one brings and costs the opposite, and how much a lucky one cheers it up
 /** The squares on ORE's board that make a drill go really well: three to seven, the happier the more, and different every time. */
 export const luckyCount = z => 3 + div(z.mood, 250);
 export const luckySquares = z => { const n = z.hard + z.light, from = (z.id * 7 + n * 11) % 25, by = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12][(z.id + n) % 10]; return Array.from({ length: luckyCount(z) }, (_, i) => (from + i * by) % 25); };
@@ -102,8 +105,9 @@ export function beginDrill(z, stat, hard) {
 export function finishDrill(z, { stat, hard, mood, slip, n, worn, ill }, lucky, luck, now, sure = false) { // `sure`: ORE's Motherlode hit
   lucky ||= sure;
   const c = 200 + n % 100 * 2; if (!sure && worn && !z.sick && luck(c + 200, 100) < (hard ? 40 : 25)) fallIll(z, hard ? 3 : 1, now); if (!lucky && luck(c, 100) < slip) { z.mood = Math.max(0, z.mood - 40); return 0; }
-  const raw = (hard ? 27 : 13) + luck(c + 1, hard ? 7 : 5), gain = Math.max(1, div(div(div(raw * GROWTH[z.grade[stat]], 100) * (50 + div(mood, 14)), 100) * (lucky ? 160 : 100) * (1150 - z.stats[stat]), ill ? 420_000 : 210_000));
-  z.stats[stat] = Math.min(999, z.stats[stat] + gain); if (hard) z.stats[OPPOSITE[stat]] = Math.max(1, z.stats[OPPOSITE[stat]] - 2);
+  const raw = (hard ? HARD_GAIN : 13) + luck(c + 1, hard ? 7 : 5), gain = Math.max(1, div(div(div(raw * GROWTH[z.grade[stat]], 100) * (50 + div(mood, 14)), 100) * (lucky ? 160 : 100) * (1150 - z.stats[stat]), ill ? 420_000 : 210_000));
+  z.stats[stat] = Math.min(999, z.stats[stat] + gain); if (hard) z.stats[OPPOSITE[stat]] = Math.max(1, z.stats[OPPOSITE[stat]] - HARD_COSTS);
+  if (lucky) z.mood = Math.min(1000, z.mood + PROUD);
   return gain;
 }
 

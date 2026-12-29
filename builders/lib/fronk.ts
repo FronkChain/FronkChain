@@ -72,3 +72,10 @@ export function bytes(text: string): StaticArray<u8> { const b = String.UTF8.enc
 export function part(b: StaticArray<u8>, from: i32, size: i32): StaticArray<u8> { if (from < 0 || size < 0 || from + size > b.length) unreachable(); const c = new StaticArray<u8>(size); memory.copy(changetype<usize>(c), changetype<usize>(b) + from, size); return c; }
 /** Put some bytes into others. */
 export function put(b: StaticArray<u8>, at: i32, what: StaticArray<u8>): void { if (at < 0 || at + what.length > b.length) unreachable(); memory.copy(changetype<usize>(b) + at, changetype<usize>(what), what.length); }
+/** One piece of a file that somebody sent with "sendfile": which file, which piece (from 1), how many there are, and what's in it. */
+export class Piece { constructor(public file: i32, public no: i32, public parts: i32, public data: StaticArray<u8>) {} }
+/** The input as such a piece. Stops if it isn't one. */
+export function piece(): Piece {
+  const b = input(); if (b.length < 9) fail("send it with: sendfile"); const at = changetype<usize>(b), no = load<u16>(at + 4), parts = load<u16>(at + 6);
+  if (no < 1 || no > parts || parts > 100) fail("send it with: sendfile"); return new Piece(load<i32>(at), no, parts, part(b, 8, b.length - 8));
+}

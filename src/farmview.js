@@ -4,7 +4,7 @@ import { isAddress } from './crypto.js';
 import { BAITS, DAY, formatWeight, hasSeen, prizesOf, RARITY, dayLeft, seasonLeft, seasonNow, fishName, inTank, SPECIES, SPOTS, tankOf, tankRoom, worst } from './fishing.js';
 import * as F from './farm.js';
 import { fronklingView } from './ranchview.js';
-import { starsOf, THINGS, villageView, yardOf } from './village.js';
+import { COMPOST, GOLDEN_COMPOST, starsOf, THINGS, villageView, yardOf } from './village.js';
 
 const whoIn = node => a => a && { address: a, name: node.nameOf(a), yours: !!node.mine(a) };
 const news = (node, types, most = 1500) => [...node.journal.values()].sort((x, y) => y.h - x.h).slice(0, most).flatMap(e => e.ev.filter(x => types.includes(x.type)).map(x => ({ ...x, height: e.h, time: e.t })).reverse());
@@ -21,14 +21,17 @@ export function farmView(node, address) {
   const me = wallet(node, address), { chain: plan } = node.outlook(), f = F.farmer(chain, me), p = F.farmer(plan, me), s = F.store(plan, me), lvl = F.progress(p.xp), doing = waiting(node, me, ['farm', 'compost', 'rent']);
   const plot = (x, i) => { if (!x) return null; const was = f.plots[i], c = F.CROPS[x.crop]; return { crop: x.crop, water: Math.max(0, F.watered(plan, x, i)), need: c.water, ripe: F.ripe(plan, x, i), ...((!was || was.crop !== x.crop || was.from !== x.from) && { coming: true }) }; };
   const total = [...chain.yields.values()].reduce((n, x) => n + x, 0), chance = n => (total ? Math.round(n * 1000 / total) / 10 : 0), best = [...chain.farms].map(([a, v]) => { const x = v.split('|'); return [a, Number(x[3]) === f.season ? Number(x[4]) : 0]; }).filter(x => x[1]).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
-  const fields = Array.from({ length: 1 + F.RENTS.length }, (_, i) => ({ no: i, open: F.openField(p, i, height), left: i ? Math.max(0, p.until[i - 1] - chain.height) : null, rent: i ? formatAmount(F.RENTS[i - 1]) : null, can: i > 0 && lvl.level >= F.FIELD_LEVEL && (i === 1 || F.openField(p, i - 1, height)) && p.until[i - 1] < height + 7 * DAY, renting: doing.some(o => o.kind === 'rent' && o.field === i), plots: p.plots.slice(i * F.PLOTS, (i + 1) * F.PLOTS).map((x, k) => plot(x, i * F.PLOTS + k)) })).filter((x, i, l) => x.open || x.plots.some(Boolean) || i === 0 || l[i - 1].open);
+  const levels = node.newRules ? F.FIELD_LEVELS : F.RENTS.map(() => F.FIELD_LEVEL); // the games on the chain may still be the ones from before
+  const fields = Array.from({ length: 1 + F.RENTS.length }, (_, i) => ({ no: i, open: F.openField(p, i, height), left: i ? Math.max(0, p.until[i - 1] - chain.height) : null, rent: i ? formatAmount(F.RENTS[i - 1]) : null, need: i && lvl.level < levels[i - 1] ? levels[i - 1] : null, can: i > 0 && lvl.level >= levels[i - 1] && (i === 1 || F.openField(p, i - 1, height)) && p.until[i - 1] < height + 7 * DAY, renting: doing.some(o => o.kind === 'rent' && o.field === i),
+    // For another week, offered in the last two days. (The rules allow it from the last week on, and only with the field before it.)
+    again: i > 0 && F.openField(p, i, height) && p.until[i - 1] - chain.height <= 2 * DAY && (i === 1 || F.openField(p, i - 1, height)), plots: p.plots.slice(i * F.PLOTS, (i + 1) * F.PLOTS).map((x, k) => plot(x, i * F.PLOTS + k)) }));
   const last = news(node, ['harvest', 'golden', 'compost'], 300).filter(e => e.address === me).slice(0, 12);
   return {
     opens: null, you: me, ...lvl, xp: p.xp, points: f.points, harvested: f.harvested, fee: formatAmount(chain.fee), odds: F.GOLDEN, fieldLevel: F.FIELD_LEVEL, blockSecs: 78,
     crops: F.CROPS.map((c, i) => ({ id: i, name: c.name, level: c.level, water: c.water, price: formatAmount(c.price), open: c.level <= lvl.level, have: s.crops[i], golden: s.golden[i], seeds: s.seeds[i], grown: hasSeen(f.golden, i) })),
     fields, ripe: fields.filter(x => x.open).reduce((n, x) => n + x.plots.filter(y => y?.ripe).length, 0), busy: doing.map(o => o.kind),
     late: node.lateOf(me),
-    replants: chain.lean(height), richer: !!chain.fightPot, sky: { tile: chain.sky.tile, hard: chain.sky.hard, lode: !!chain.sky.lode, height: chain.height }, compost: tankOf(plan, me).filter(x => !x.shiny).sort((x, y) => worst(x, y)).map(trophy),
+    replants: chain.lean(height), gives: (now => ({ golden: now ? GOLDEN_COMPOST : null, fish: now ? COMPOST : null, richer: !!chain.fightPot }))(node.newRules), sky: { tile: chain.sky.tile, hard: chain.sky.hard, lode: !!chain.sky.lode, height: chain.height }, compost: tankOf(plan, me).filter(x => !x.shiny).sort((x, y) => worst(x, y)).map(trophy),
     pot: { amount: formatAmount(chain.harvestPot), left: dayLeft(chain), mine: chain.yields.get(me) ?? 0, chance: chance(chain.yields.get(me) ?? 0), farmers: chain.yields.size, best: [...chain.yields].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 10).map(([a, n]) => ({ ...who(a), points: n, chance: chance(n) })) },
     season: { no: seasonNow(chain, height), pot: formatAmount(chain.growPot), prizes: prizesOf(chain).map(x => formatAmount(chain.growPot * x / 100n)), left: seasonLeft(chain), best: best.slice(0, Math.max(5, prizesOf(chain).length)).map(([a, n]) => ({ ...who(a), points: n })) },
     log: last.map(e => ({ height: e.height, time: e.time, type: e.type, ...(e.got && { got: e.got.map((n, i) => n && `${n} ${F.CROPS[i].name.toLowerCase()}${n === 1 ? '' : F.CROPS[i].name.endsWith('o') ? 'es' : 's'}`).filter(Boolean).join(', '), xp: e.xp, level: e.level }), ...(e.crop !== undefined && { what: F.cropName(e.type === 'golden' ? F.GOLD + e.crop : e.crop) }), ...(e.species !== undefined && { what: SPECIES[e.species].name }) })),
@@ -44,13 +47,15 @@ export function kitchenView(node, address) {
   const me = wallet(node, address), { chain: plan } = node.outlook(), f = F.farmer(chain, me), s = F.store(plan, me), dish = codes => codes.map(F.cropName), bless = chain.battle?.bless ?? [0, 0];
   const meal = e => ({ by: who(e.address), height: e.height, time: e.time, fills: e.fills, burnt: !!e.burnt, craved: !!e.craved, rolled: !!e.rolled, blessed: e.blessed ?? null, late: !!e.late, name: mealName(e.species, e.crops), species: e.species ?? null, crops: e.crops });
   const meals = news(node, ['meal'], 600).map(meal);
+  // Bought meals belong in the same list, or nobody can see whose turn it is. In the same block they came after what was in the pan.
+  const bought = [...node.journal.values()].filter(e => e.h > chain.height - 600).flatMap(e => e.ops.filter(o => o.kind === 'feed').map(o => ({ by: who(o.from), height: e.h, time: e.t, fills: 10, bought: true, blessed: null })));
   return {
     opens: null, you: me, hat: chain.auction.look, ...F.progress(f.cook), burns: F.burns(f.cook), cooked: f.meals, odds: F.BLESS_CHANCE, turns: F.BLESSED, bless,
     craves: chain.farmDay.craves.map(([fish, crop]) => ({ fish, crop, name: mealName(fish, [crop, crop, crop]), fishName: SPECIES[fish].name, spot: SPOTS[SPECIES[fish].spot].name, cropName: F.CROPS[crop].name, haveFish: s.fish.get(fish) ?? 0, haveCrop: s.crops[crop] + s.golden[crop] })), left: dayLeft(chain),
     crops: [...F.CROPS.map((c, i) => ({ code: i, name: c.name, have: s.crops[i] })), ...F.CROPS.map((c, i) => ({ code: F.GOLD + i, name: F.cropName(F.GOLD + i), have: s.golden[i], golden: true }))].filter(x => x.have).map(x => ({ ...x, fills: F.cropFills(x.code) })),
     fish: [...s.fish].sort((a, b) => SPECIES[b[0]].rarity - SPECIES[a[0]].rarity || a[0] - b[0]).map(([id, have]) => ({ species: id, name: SPECIES[id].name, rarity: SPECIES[id].rarity, have, fills: F.mealFills(id, []) })), tank: tankOf(plan, me).filter(x => !x.shiny).sort((x, y) => worst(x, y)).map(x => ({ ...trophy(x), fills: F.mealFills(x.species, []) })),
     cooking: waiting(node, me, ['cook']).map(o => ({ name: mealName(o.trophy ? tankOf(chain, me).find(x => x.id === o.trophy)?.species : o.fish === F.NOTHING ? null : o.fish, [o.first, o.second, o.third]) }))[0] ?? null,
-    pan: chain.oven.filter(x => x[0] === 'cook').map(([, a, , species, codes]) => ({ by: who(a), name: mealName(species, codes) })), last: meals.find(x => x.by.address === me) ?? null, meals: meals.slice(0, 10),
+    pan: chain.oven.filter(x => x[0] === 'cook').map(([, a, , species, codes]) => ({ by: who(a), name: mealName(species, codes) })), last: meals.find(x => x.by.address === me) ?? null, meals: [...bought.reverse(), ...meals].sort((a, b) => b.height - a.height).slice(0, 10),
   };
 }
 export function mealName(species, crops) {

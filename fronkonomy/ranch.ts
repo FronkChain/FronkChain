@@ -14,6 +14,8 @@ const TALENT: StaticArray<i32> = [2, 3, 1, 2, 2, 2, 3, 1, 0, 3, 2, 1, 2, 0, 4, 1
 const TRAITS = 13, HELPS: StaticArray<i32> = [1, 0, 1, 3, 1, 5, 0, 4, 5, 3, 3, 4, 2];
 /** What each food brings out, a bit for each trait, and what it adds to the six numbers. */
 const BRINGS: StaticArray<i32> = [64, 128, 256, 512, 1024, 2048, 4096, 4961, 1, 2, 4, 24, 32];
+// what a fish adds besides: for its water, and something of its own (src/ranch.js has both next to the names)
+const WATER: StaticArray<i32> = [1, 0, 1, 3, 5], TWISTS: StaticArray<i32> = [3, 4, 3, 2, 1, 2, 3, 4, 0, 2, 3, 4, 0, 5, 0, 4, 0, 1, 3, 2, -1, 0, 5, 3, 5, 3, 5, 1, 4, 1, 4, -1, -1, -1, -1, 4, 4, 4, 5, 2, 2];
 const ADDS: StaticArray<i32> = [3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 3, 1, 0, 0, 3, 0, 0, 0, 0, 0, 4, 0, 0, -1, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 3, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, -1, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 4];
 const MEAL = 280, MEALS_FULL = 900, PET_WAIT = 185, LIGHT = 180, HARD = 320, BOND = 500;
 const GROWTH: StaticArray<i32> = [55, 73, 94, 117, 142, 170], OPPOSITE: StaticArray<i32> = [4, 2, 1, 5, 0, 3], STEPS: StaticArray<i32> = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12];
@@ -107,17 +109,17 @@ export function hatch(x: StaticArray<u8>): void {
 /** Crops 0 to 7, golden ones 10 to 17, small fish 20 and up, or one out of the tank by its number. */
 export function feed(x: StaticArray<u8>): void {
   free(); const who = caller(), p = living(int(x, 1)), a = z(p), what = byte(x, 5), no = int(x, 6); if (a.full >= MEALS_FULL) fail("it's full"); if (a.nap) fail("it's asleep");
-  let food = 7, times = 1;
+  let food = 7, times = 1, kind = -1;
   if (no) {
-    if (what != NONE) fail("one thing at a time"); const t = tank(who), i = findFish(t, no), k = i32(t[i * ONE + 4]), spot = fish(k, 0); food = spot < 0 ? 7 : 8 + spot; times = 4;
+    if (what != NONE) fail("one thing at a time"); const t = tank(who), i = findFish(t, no), k = i32(t[i * ONE + 4]), spot = fish(k, 0); kind = k; food = spot < 0 ? 7 : 8 + spot; times = 4;
     if (i64At(t, i * ONE + 45)) { if (!a.shiny) { a.shiny = 1; say(67); sWho(who); s32(a.id); } } setTank(who, without(t, i), t.length / ONE, i);
   } else {
     openStore(who); let j = 0;
-    if (what < 8) { j = what; food = what; } else if (what >= 10 && what < 18) { j = GOLDEN_AT + what - 10; food = what - 10; times = 4; } else if (what >= 20 && pantry(what - 20)) { j = KIND_AT + what - 20; food = 8 + fish(what - 20, 0); } else fail("it can't eat that");
+    if (what < 8) { j = what; food = what; } else if (what >= 10 && what < 18) { j = GOLDEN_AT + what - 10; food = what - 10; times = 4; } else if (what >= 20 && pantry(what - 20)) { j = KIND_AT + what - 20; kind = what - 20; food = 8 + fish(kind, 0); } else fail("it can't eat that");
     if (has(j) < 1) fail("you're out of that"); add(j, -1); keepStore(who);
   }
   for (let i = 0; i < TRAITS; i++) if (BRINGS[food] >> i & 1) setTrait(p, i, min(25, trait(p, i) + (food == 7 ? (times > 1 ? 2 : 1) : times)));
-  for (let i = 0; i < 6; i++) { const s = stat(p, i), n = ADDS[food * 6 + i]; setStat(p, i, clamp(s + n * (times > 1 ? 3 : 1) * (s < 600 ? 1 : 0) - (n < 0 && s >= 600 ? -n : 0), 1, 999)); }
+  for (let i = 0; i < 6; i++) { const s = stat(p, i), n = food > 7 ? i32(WATER[food - 8] == i) * 3 + i32(TWISTS[kind] == i) : ADDS[food * 6 + i]; setStat(p, i, clamp(s + n * (times > 1 ? 2 : 1) * (s < 600 ? 1 : 0) - (n < 0 && s >= 600 ? -n : 0), 1, 999)); }
   a.full = min(1000, a.full + MEAL); a.mood = clamp(a.mood + (food == a.like ? 150 : food == a.hate ? -120 : 40), 0, 1000); a.bond = min(1000, a.bond + (food == a.like ? 8 : 4)); a.hungry = 0; save(p);
 }
 /** Into bed, or out of it. Asleep it recovers faster, and that's all it does. */
@@ -293,8 +295,9 @@ function trained(o: StaticArray<u8>): void {
   if (!sure && o[55] & 1 && !a.sick && roll(c + 200, 100) < (hard ? 40 : 25)) fallIll(p, hard ? 3 : 1, now());
   if (!lucky && roll(c, 100) < i32At(o, 43)) a.mood = max(0, a.mood - 40);
   else {
-    gain = (((hard ? 27 : 13) + roll(c + 1, hard ? 7 : 5)) * GROWTH[grade(p, s)] / 100 * (50 + mood / 14) / 100) * (lucky ? 160 : 100); gain = max(1, gain * (1150 - stat(p, s)) / (o[55] & 2 ? 420000 : 210000));
-    setStat(p, s, min(999, stat(p, s) + gain)); if (hard) setStat(p, OPPOSITE[s], max(1, stat(p, OPPOSITE[s]) - 2));
+    gain = (((hard ? 28 : 13) + roll(c + 1, hard ? 7 : 5)) * GROWTH[grade(p, s)] / 100 * (50 + mood / 14) / 100) * (lucky ? 160 : 100); gain = max(1, gain * (1150 - stat(p, s)) / (o[55] & 2 ? 420000 : 210000));
+    setStat(p, s, min(999, stat(p, s) + gain)); if (hard) setStat(p, OPPOSITE[s], max(1, stat(p, OPPOSITE[s]) - 1));
+    if (lucky) a.mood = min(1000, a.mood + 40);
   }
   save(p); say(62); sWho(part(o, 1, 32)); s32(a.id); s8(s); s8(hard | lucky << 1); s8(gain);
 }

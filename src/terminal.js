@@ -1,5 +1,6 @@
 // FronkChain from the terminal. Every command asks the running node, the same way the wallet page
 // does. They work in the window the node runs in (press Enter) and from any other one.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,6 +12,8 @@ import { Writable } from 'node:stream';
 export const plain = s => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu, '');
 const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const plural = (n, w, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
+/** Casts from a fishing run pay their own way, but were ordered once, at the start. */
+const orders = b => `${plural(b.ops, 'transaction')}${b.casts ? `, ${plural(b.casts, 'cast')}` : ''}`;
 const placed = n => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] ?? `${n}th`;
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const num = s => Number(String(s).replaceAll(',', ''));
@@ -107,6 +110,8 @@ const HELP = {
     apps: ['apps', 'Every app on the chain'],
     openfronkonomy: ['openfronkonomy', 'Put Fronkonomy on a chain that doesn’t have it yet', 'Only the founder of the chain can. It costs about 90 FRONK, of which the app keeps 60 to run on.'],
     publish: ['publish <file.wasm> <fixed | updatable> [app number]', 'Put your app on the chain, or update it', 'Fixed means nobody can ever change it, not even you. Updatable means you can,\nand everybody sees that. An update counts about a day after you publish it.\nFor example: publish builders/out/guestbook.wasm fixed\nTo update app 5:  publish builders/out/guestbook.wasm updatable 5\nThe guide is in builders/README.md'],
+    use: ['use <app number> <text> [FRONK]', 'Use an app: send it a text, and FRONK if it wants some', 'A text can be up to 570 bytes. Put it in quotes if it has spaces.\nFor example: use 1 "Hello from me" 0.1'],
+    sendfile: ['sendfile <app number> <file> [FRONK]', 'Send an app a whole file, in as many calls as it takes', 'You say yes once. Every 562 bytes are one call and cost the usual fee, up to 100 calls.\nFor example: sendfile 1 article.txt\nFRONK goes along with the first piece: sendfile 1 article.txt 2\nIf it stops halfway, it says how to go on, such as: sendfile 1 article.txt --piece 8\nThe app has to know how to put the pieces together: see builders/README.md'],
     pause: ['pause <app number>', 'Stop your own updatable app right away, for up to three days', 'For emergencies: nobody can use it, and nothing in it can move, not even to people who want\ntheir FRONK back. Let it go on with: resume <app number>\nIt goes on by itself after 3,300 blocks. You can pause it again 10,000 blocks after the last time began.'],
     resume: ['resume <app number>', 'Let your paused app go on'],
   },
@@ -137,6 +142,13 @@ function help(io, what) {
   if (!io.inside) io.say('FronkChain has to be running. You can also press Enter in its own window and type commands there.');
 }
 
+export const FILE_PIECE = 562, FILE_PIECES = 100;
+/** A file as calls to an app. Each starts with 8 bytes: which file (the start of its SHA-256), which piece from 1, and how many there are. */
+export function cutFile(b) {
+  const n = Math.ceil(b.length / FILE_PIECE), id = createHash('sha256').update(b).digest().subarray(0, 4);
+  return Array.from({ length: n }, (_, i) => { const head = Buffer.alloc(4); head.writeUInt16LE(i + 1, 0); head.writeUInt16LE(n, 2); return Buffer.concat([id, head, b.subarray(i * FILE_PIECE, (i + 1) * FILE_PIECE)]); });
+}
+
 /** Split what somebody typed, keeping "quoted parts" together. */
 export const words = line => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
 
@@ -146,6 +158,7 @@ export async function perform(argv, port, io) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--yes' || argv[i] === '-y') opts.yes = true;
     else if (argv[i] === '--from') { opts.from = argv[++i]; if (!opts.from) throw new Oops('Which wallet? For example: --from "My wallet"'); }
+    else if (argv[i] === '--piece') opts.piece = argv[++i];
     else if (argv[i] === '--port' || argv[i] === '--data') i++;
     else args.push(argv[i]);
   }
@@ -214,14 +227,19 @@ export async function perform(argv, port, io) {
   } else if (cmd === 'blocks') {
     const list = (await get('blocks')).slice(0, Math.min(200, args[0] ? count(args[0]) : 10));
     if (!list.length) say('No blocks yet.');
-    table(list.map(b => [b.height, clock(b.time), b.producer ? b.producerName ?? short(b.producer) : 'nobody made it', b.light ? 'still being checked' : `${plural(b.ops, 'transfer')}${b.pots.length ? ', pot paid out' : ''}`]));
+    table(list.map(b => [b.height, clock(b.time), b.producer ? b.producerName ?? short(b.producer) : 'nobody made it', b.light ? 'still being checked' : `${orders(b)}${b.pots.length ? ', pot paid out' : ''}`]));
   } else if (cmd === 'block') {
-    const b = await get(`block?height=${count(args[0])}`), verb = { transfer: 'sent', lock: 'locked', unlock: 'unlocked', name: 'claimed the name', link: 'linked to a node', unlink: 'removed a link', feed: 'fed the pup', christen: 'named the pup', post: 'wrote on the forum', tip: 'tipped', flag: 'changed a flag', paint: 'painted on the wall', move: 'sent a battle move', cast: 'cast a line', casts: 'started casts in a row', nocast: 'stopped their casts in a row', egg: 'got a wild egg', hatch: 'hatched an egg', nourish: 'fed a fronkling', cuddle: 'played with a fronkling', drill: 'trained a fronkling', callit: 'named a fronkling', race: 'entered a race', fight: 'entered the arena', goodbye: 'said goodbye to a fronkling', call: 'used an app', play: 'used an app', pause: 'paused an app or let it go on', heap: 'filled their compost heap', order: 'filled a farm order', help: 'watered a neighbor’s farm', putup: 'put something up at their farm', gift: 'gave crops to the town', upload: 'put an app on the chain', icon: 'picked an icon', rod: 'bought a better rod', bait: 'bought bait', givefish: 'gave a fish away' };
+    const b = await get(`block?height=${count(args[0])}`), verb = { transfer: 'sent', lock: 'locked', unlock: 'unlocked', name: 'claimed the name', link: 'linked to a node', unlink: 'removed a link', feed: 'fed the pup', christen: 'named the pup', post: 'wrote on the forum', tip: 'tipped', flag: 'changed a flag', paint: 'painted on the wall', move: 'sent a battle move', cast: 'cast a line', casts: 'started casts in a row', nocast: 'stopped their casts in a row', egg: 'got a wild egg', hatch: 'hatched an egg', nourish: 'fed a fronkling', cuddle: 'played with a fronkling', drill: 'trained a fronkling', callit: 'named a fronkling', race: 'entered a race', fight: 'entered the arena', goodbye: 'said goodbye to a fronkling', call: 'used an app', play: 'used an app', pause: 'paused an app or let it go on', heap: 'filled their compost heap', order: 'filled a farm order', help: 'watered a neighbor’s farm', putup: 'put something up at their farm', gift: 'gave crops to the town', upload: 'put an app on the chain', icon: 'picked an icon', rod: 'bought a better rod', bait: 'bought bait', givefish: 'gave a fish away', bed: 'put a fronkling to bed', warmmeal: 'cooked for a fronkling', medicine: 'gave a fronkling medicine', setfree: 'gave an egg back to the wild', farm: 'worked on the farm', compost: 'composted a field', rent: 'rented a field', cook: 'cooked for Fronk', sell: 'put something up for sale', unsell: 'took something off the market', buy: 'bought on the market', bid: 'bid on a hat', wear: 'changed hats', offer: 'made an offer', unoffer: 'took an offer back', accept: 'accepted an offer', release: 'released a fish' };
     say(`Block ${b.height}, ${new Date(b.time * 1000).toLocaleString()}, ORE round ${b.round}`);
     if (b.loose) say('  From a copy that was posted at the time. This node hasn’t checked it against everything since');
     say(`  Made by ${person(b.producer)}`);
     say(`  ${b.split.miners.paid} FRONK to ${plural(b.split.miners.count, 'miner')}, ${b.split.producer.paid} to the block maker`);
     for (const o of b.ops) say(`  ${person(o.from)} ${verb[o.kind] ?? o.kind}${o.claimed ? ` ${o.claimed}` : ''}${o.amount !== '0' && o.kind !== 'name' ? ` ${o.amount} FRONK` : ''}${o.to && ['transfer', 'tip', 'link', 'givefish'].includes(o.kind) ? ` to ${person(o.to)}` : ''}`);
+    if (!b.ops.length && b.later) say(`  Nothing new was ordered. ${plural(b.later, 'cast')} came from fishing runs that started earlier`);
+    if (b.fees !== '0') {
+      const parts = [b.feesOps !== '0' && `${b.feesOps} for ${b.ops.length ? plural(b.ops.length, 'transaction') : 'orders the games turned down'}`, b.later && `${b.feesCasts} for ${plural(b.later, 'cast')} from fishing runs`, b.ran !== '0' && `${b.ran} the games paid to run`].filter(Boolean);
+      say(`  Fees: ${b.fees} FRONK, half to the block maker and half destroyed`); for (const x of parts) say(`    ${x}`);
+    }
     say(`  Fingerprint ${b.fingerprint.slice(0, 8)}`);
   } else if (cmd === 'leaderboard') {
     const k = (args[0] ?? 'held').toLowerCase(), l = await get('leaderboard');
@@ -258,7 +276,7 @@ export async function perform(argv, port, io) {
         if (down) { say('The node is back.'); down = false; }
         for (const b of fresh) {
           const d = await get(`block?height=${b.height}`), b2 = d.miners.filter(m => own.some(w => w.address === m.address)).reduce((n, m) => n + num(m.amount), 0) + (own.some(w => w.address === b.producer) ? num(d.split.producer.paid) + num(d.feeToMaker) : 0);
-          say(`Block ${b.height}, ${clock(b.time)}: ${b.producer ? `made by ${b.producerName ?? short(b.producer)}` : 'nobody made it'}, ${plural(b.ops, 'transfer')}${b2 ? `, you earned ${b2.toLocaleString('en-US', { maximumFractionDigits: 6 })} FRONK` : ''}${b.pots.length ? ', pot paid out' : ''}`);
+          say(`Block ${b.height}, ${clock(b.time)}: ${b.producer ? `made by ${b.producerName ?? short(b.producer)}` : 'nobody made it'}, ${orders(b)}${b2 ? `, you earned ${b2.toLocaleString('en-US', { maximumFractionDigits: 6 })} FRONK` : ''}${b.pots.length ? ', pot paid out' : ''}`);
           at = b.height;
         }
         if (fresh.length && !state.fightFrom) for (const e of (await get('battle')).log?.filter(e => fresh.some(b => b.height === e.height)).reverse() ?? []) say(`  Battle: ${played(e)}`);
@@ -419,6 +437,26 @@ export async function perform(argv, port, io) {
     const no = count(args[0]), a = (await get('apps')).apps.find(x => x.no === no); if (!a) throw new Oops(`There’s no app ${no}`);
     const mine = own.find(w => w.address === a.by.address); if (!mine) throw new Oops(`Only its author can ${cmd} an app`);
     return act(cmd === 'pause' ? `Pause app ${no} for everybody, for up to three days, ${fee}` : `Let app ${no} go on, ${fee}`, { from: mine.address, kind: 'pause', app: no, on: cmd === 'pause' }, soon);
+  } else if (cmd === 'use') {
+    const app = count(args[0]), text = args[1], pay = args[2] === undefined ? '0' : amount(args[2]); if (text === undefined || args.length > 3) use();
+    const data = Buffer.from(text); if (data.length > 570) throw new Oops('That’s more than 570 bytes. Put it in a file, and use: sendfile');
+    const body = { kind: 'call', app, data: data.toString('hex'), amount: pay }, x = await call(port, 'asked', { from: pick.address, ...body });
+    return act(`Send app number ${app}, made by ${x.app.by.name ?? short(x.app.by.address)}, ${data.length ? `“${plain(text)}”` : 'nothing'}${pay === '0' ? '' : ` and ${pay} FRONK`}, for at most ${x.most} FRONK in all`, body, soon);
+  } else if (cmd === 'sendfile') {
+    const app = count(args[0]), [, file] = args, pay = args[2] === undefined ? '0' : amount(args[2]); if (!file || args.length > 3) use();
+    let b; try { b = fs.readFileSync(home(file)); } catch { throw new Oops(`There’s no file ${file}`); }
+    if (!b.length) throw new Oops('That file is empty'); if (b.length > FILE_PIECE * FILE_PIECES) throw new Oops(`That file is too large. At most ${(FILE_PIECE * FILE_PIECES).toLocaleString('en-US')} bytes fit, and it has ${b.length.toLocaleString('en-US')}`);
+    const all = cutFile(b), from = opts.piece ? count(opts.piece) : 1; if (from > all.length) throw new Oops(`It only has ${plural(all.length, 'piece')}`);
+    const one = i => ({ kind: 'call', app, data: all[i].toString('hex'), amount: i === from - 1 ? pay : '0' }), x = await call(port, 'asked', { from: pick.address, ...one(from - 1) }), n = all.length - from + 1;
+    if (state.password.needed) throw new Oops(`Your wallets are locked. Type your password on the page first: http://localhost:${port}`);
+    say(`Send ${path.basename(file)} (${b.length.toLocaleString('en-US')} bytes) to app number ${app}, made by ${x.app.by.name ?? short(x.app.by.address)}${own.length > 1 ? `, from ${pick.name}` : ''}.`);
+    say(`That takes ${plural(n, 'call')} and costs about ${Number((n * (num(x.most) - num(pay))).toFixed(6))} FRONK in fees${pay === '0' ? '' : `, and the app gets ${pay} FRONK`}. Everybody can read it on the chain, for good.`);
+    if (!opts.yes) { const yes = await io.ask('Go ahead? (y/n) '); if (yes === null) throw new Oops('Nobody is here to say yes. Add --yes to do it without asking'); if (!yes) return say('Nothing was sent.'); }
+    for (let i = from - 1; i < all.length; i++) {
+      try { await call(port, 'act', { from: pick.address, ...one(i) }); } catch (e) { throw new Oops(`Piece ${i + 1} of ${all.length} didn’t go: ${e.message}${i >= from ? ` The ones before it are on their way.` : ''} Go on later with: sendfile ${app} ${/\s/.test(file) ? `"${file}"` : file} --piece ${i + 1}`); }
+      if ((i + 1) % 10 === 0 && i + 1 < all.length) say(`  ${i + 1} of ${all.length} sent`);
+    }
+    return say(`All of it is on its way, and should be in a block in a minute or two${n > 10 ? ', maybe a few more' : ''}.`);
   } else if (cmd === 'publish') {
     const [file, how, no] = args; if (!file || !['fixed', 'updatable'].includes(how)) use();
     let wasm; try { wasm = fs.readFileSync(home(file)); } catch { throw new Oops(`There’s no file ${file}`); }

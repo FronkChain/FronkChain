@@ -26,7 +26,7 @@ WINDOWS
 2. Find your fronkchain folder, the one you always start it from. It has a
    folder called "data" in it.
 
-3. Right-click the new zip, for example FronkChain-0.17.0.zip, and choose
+3. Right-click the new zip, for example FronkChain-0.17.1.zip, and choose
    Extract All. You get a new folder with a fronkchain folder in it.
 
 4. Open that NEW fronkchain folder. Press Ctrl and A to select everything
@@ -79,12 +79,12 @@ ANDROID
    It checks the zip, updates, and starts FronkChain. Your wallets stay. If
    something is missing, it stops and changes nothing.
 
-cd ~/fronkchain/data && cd ~ && Z=$(ls -t ~/storage/downloads/FronkChain-0.17.0[.\ ]*zip | head -1) && unzip -tq "$Z" && { pkill -f fronk[.]js; sleep 2; unzip -oq "$Z" && cd ~/fronkchain && { termux-wake-lock; node fronk.js; }; }
+cd ~/fronkchain/data && cd ~ && Z=$(ls -t ~/storage/downloads/FronkChain-0.17.1[.\ ]*zip | head -1) && unzip -tq "$Z" && { pkill -f fronk[.]js; sleep 2; unzip -oq "$Z" && cd ~/fronkchain && { termux-wake-lock; node fronk.js; }; }
 
    Or step by step. Type these one at a time, with the new zip's name:
 
       cd ~
-      unzip -o ~/storage/downloads/FronkChain-0.17.0.zip
+      unzip -o ~/storage/downloads/FronkChain-0.17.1.zip
       cd ~/fronkchain
       termux-wake-lock
       node fronk.js
@@ -92,10 +92,10 @@ cd ~/fronkchain/data && cd ~ && Z=$(ls -t ~/storage/downloads/FronkChain-0.17.0[
 4. Open the link it shows. From 0.11.2 on, your browser needs the code in it.
 
 If unzip can't find the file, type  ls ~/storage/downloads  to see its exact
-name. A second download is often called "FronkChain-0.17.0 (1).zip", and then
+name. A second download is often called "FronkChain-0.17.1 (1).zip", and then
 it needs quotes:
 
-      unzip -o ~/storage/downloads/"FronkChain-0.17.0 (1).zip"
+      unzip -o ~/storage/downloads/"FronkChain-0.17.1 (1).zip"
 
 
 DID IT WORK?

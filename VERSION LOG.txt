@@ -5,6 +5,71 @@ Newest first. "Everyone must update" means the chain's rules change: a computer
 still on an older version will end up with different balances from everyone else.
 
 
+0.17.1  -  30 December 2026  -  Optional
+----------------------------------------
+
+  The chain's rules don't change, so nobody has to hurry. A new version of the
+  games follows about a day after this one. Some numbers on the farm and the
+  Ranch are only right in 0.17.1 from then on. The pages switch by themselves.
+
+  Fixed
+  - The newspaper no longer stays blank after certain tips, and you hear about
+    tips again.
+  - Fronklings and icons no longer disappear when your computer's graphics start
+    over, for example after it slept.
+  - The page that asks before a website may take a payment: loading it again, or
+    going back to it, never asks for the same thing twice.
+  - A node that is still catching up no longer takes orders. They used old prices,
+    could never go through, and nobody told you.
+  - Fronk's kitchen no longer gets stuck on an old text while somebody without a
+    public name is cooking.
+  - On phones, Tokenomics and the Ranch no longer slide sideways.
+
+  Several wallets
+  - The dots in the menu are about the wallet you're using. If another one of
+    yours needs something, its box gets a dot, and so does its name in the list.
+  - Forum topics with something new have a dot until you open them. One click
+    marks them all as read.
+
+  Farm, Ranch and Fronk
+  - Farm: all five fields are on one line above the plots, and each remembers what
+    you want to plant there. One button plants them all.
+  - Farm: you can rent a field for another week in its last two days.
+  - Fish of one kind are one entry, on the Ranch, in the compost and in the
+    kitchen. The smallest one goes first.
+  - Ranch: what it says now fits what is happening. First that something is on its
+    way, and then when it has happened.
+  - Fronk: you can see who fed him last, and meals that people bought are among
+    the latest meals.
+
+  Battle and chat
+  - "What just happened" stays large enough to read between two monsters, and the
+    cards in the Monster index are all the same height.
+  - The ORE chat shows every message as ORE's own chat does. Before, FronkChain hid
+    those with rude words.
+
+  Explorer and terminal
+  - A block shows what its fees are made of: transactions, casts from fishing runs,
+    and what the games paid to run.
+  - The terminal lists transactions and casts, and "block" shows the fees too.
+
+  Building apps
+  - New in the terminal: "use" sends an app a short text, and "sendfile" a whole
+    file after one yes.
+  - The guide says how to go from the demo to the real chain, and what to do with
+    things that don't fit in one call. At most 570 bytes do, not 600.
+
+  Coming with the new version of the games, about a day later
+  - Fields 2 to 5 need farming level 20, 30, 40 and 50. If you're already renting
+    one, you can go on renting it.
+  - Compost: a rare fish gives each plot 12 water, an epic one or a golden crop 24,
+    and a legendary one 60.
+  - Hard training takes 1 point off the opposite skill instead of 2, and landing on
+    a lucky square cheers a fronkling up.
+  - Each kind of fish helps a second skill a little, besides its main one.
+  - Rare and golden food counts double for skills, not three times.
+
+
 0.17.0  -  28 December 2026  -  Everyone must update before block 7,400
 ----------------------------------------
 

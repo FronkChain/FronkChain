@@ -13,7 +13,7 @@ iPhones and iPads can't run it.
 
 ## Windows
 
-1. Download **FronkChain-0.17.0.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest), under **Assets**. Not the one with Core in its name, and not "Source code".
+1. Download **FronkChain-0.17.1.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest), under **Assets**. Not the one with Core in its name, and not "Source code".
 2. Right-click the zip, choose **Extract All**, and pick your personal folder (`C:\Users\yourname`). Desktop and Documents often sync to OneDrive, which can damage FronkChain's files.
 3. Open the new `fronkchain` folder and double-click **Start FronkChain (Windows)**. If Windows shows a warning, choose **More info**, then **Run anyway**.
 4. If it asks to install Node.js, press **Y**. That's the free program FronkChain runs on.
@@ -23,7 +23,7 @@ iPhones and iPads can't run it.
 ## Mac
 
 1. Install the **LTS** version of [Node.js](https://nodejs.org).
-2. Download **FronkChain-0.17.0.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest) and open it to unzip it. Keep the folder out of iCloud, for example in your home folder.
+2. Download **FronkChain-0.17.1.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest) and open it to unzip it. Keep the folder out of iCloud, for example in your home folder.
 3. Right-click **Start FronkChain (Mac)** and choose **Open**. If it's blocked, allow it in **System Settings > Privacy & Security**.
 4. Your wallet opens in the browser. If the page asks for a code, it's in the terminal window. Leave that window open.
 
@@ -34,7 +34,7 @@ Install Node.js 18.17 or newer, unzip the download, and run `node fronk.js` in t
 ## Android
 
 1. Install **Termux** from [F-Droid](https://f-droid.org). The Play Store version is more limited.
-2. Download **FronkChain-0.17.0.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest) in your phone's browser.
+2. Download **FronkChain-0.17.1.zip** from [Releases](https://github.com/FronkChain/FronkChain/releases/latest) in your phone's browser.
 3. Open Termux, paste this whole line and press Enter. It installs what's needed and starts FronkChain, which takes a few minutes. Allow access to files when it asks.
 
    ```

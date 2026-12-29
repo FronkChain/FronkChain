@@ -36,8 +36,8 @@ You need Node.js 22 or newer from https://nodejs.org, and this folder.
       npm run build
       npm test
 
-   That turns the two example apps into programs and tries them out on a
-   pretend chain in memory.
+   That turns the two example apps into programs, and tries the guest book on
+   a pretend chain in memory.
 
 2. In the main folder, start a practice chain with made-up FRONK:
 
@@ -52,6 +52,11 @@ You need Node.js 22 or newer from https://nodejs.org, and this folder.
    The second line shows your app and its number, about a minute later.
 
 4. Open http://localhost:4060, connect, and sign the guest book.
+
+The practice chain is gone when you stop it. When your app is ready for
+everybody, stop it, start FronkChain the way you always do, and use the same
+"publish" line. That one costs real FronkChain FRONK. Then "apps" shows your
+app's number, which your website needs (see builders/README.md).
 
 
 MAKE YOUR OWN
@@ -80,9 +85,16 @@ WHAT IT COSTS
    Remembering things        Free, but the app has to hold 0.0002 FRONK for
                              each byte. It gets that back when it forgets.
 
+One call can bring at most 570 bytes, and one note holds 1,024. Something longer,
+such as an article, goes in pieces. This sends a whole file after one yes:
+
+      node fronk.js sendfile 1 article.txt
+
+"Longer things" in builders/README.md shows what the app needs for that.
+
 The rules can be up to 256 KB. For comparison: all of Fronkonomy, with
 fishing, the farm, the battle, the market, the forum, the wall and the ranch,
-is 74 KB. Your website has no limit, because it isn't on the chain.
+is 100 KB. Your website has no limit, because it isn't on the chain.
 
 
 FIXED OR UPDATABLE

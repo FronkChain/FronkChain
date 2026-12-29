@@ -1,6 +1,6 @@
 {
   "name": "fronkchain",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "edition": "suite",
   "private": true,
   "description": "A sovereign rollup on Solana, sequenced by ORE miners.",

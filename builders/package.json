@@ -1,0 +1,1 @@
+{ "name": "fronkchain-builders", "private": true, "type": "module", "scripts": { "build": "node build.mjs", "test": "node --test" }, "devDependencies": { "assemblyscript": "0.28.21" } }

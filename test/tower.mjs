@@ -1,0 +1,22 @@
+// A chain whose checkpoints are posted the way nodes post them since STACK_FROM, without the network. For copies.test.js.
+import * as C from '../src/chain.js';import * as K from '../src/checkpoint.js';import * as X from '../src/crypto.js';
+const S=await import('../src/copies.js'),{FronkNode}=await import('../src/node.js');
+export async function tower({blocks,crew,busy=()=>0,size=20_000,stackFrom=1,skip=()=>false,incomplete=()=>false,players=0,on=()=>{}}){
+  S.crowd.size=size;const U=C.UNIT,founder=X.newKey(),genesis={...C.makeGenesis({founder:founder.address,startRound:100,oreNetwork:'t',postNetwork:'t'}),games:false,appsFrom:1,stackFrom},c=new C.Chain(genesis),keys=new Map(),mail=new Map(),anchors=new Map();
+  const say=(places,text,time)=>{for(const p of places)(mail.get(p)??mail.set(p,[]).get(p)).push({signature:p.slice(0,4)+(mail.get(p)?.length??0),text,time})};let time=1_800_000_000,due=null,trail=null,s=5;const r=n=>{s=(Math.imul(s,1103515245)+12345)>>>0;return(s>>>8)%n};
+  const names=Array.from({length:players},(_,i)=>X.newKey(new Uint8Array(32).fill(1+i%250).map((x,j)=>j<4?(i>>>(8*j))&255:x)).address);for(const a of names){c.balances.set(a,5n*U);c.supply+=5n*U}
+  const posted=[];
+  while(c.height<blocks){const h=c.height+1;if(h%10===1){const now=crew(h);for(const k of now)keys.set(k.address,k);for(const a of [...c.locked.keys()])if(!now.some(k=>k.address===a)){c.supply-=c.locked.get(a);c.locked.delete(a)}for(const k of now)if(!c.locked.has(k.address)){c.locked.set(k.address,20n*U);c.supply+=20n*U}}
+    for(let i=busy(h);i-->0;){const a=names[r(names.length)];c.balances.set(a,(c.balances.get(a)??0n)+7n);c.supply+=7n;if(!r(20))c.nonces.set(a,Number(c.nonces.get(a)??0)+1)}
+    const posts=due?due.map(p=>({...p,time:time+20})):[];due=null;c.step({id:String(c.nextRound),time:time+79,rng:String(h*7919+3),winningSquare:h%25,minted:'120000000000',sol:Array(25).fill('5'),miners:[],slot:h*360,shut:h*360-90,lode:'0'},posts);time+=79;if(c.height%10)continue;
+    anchors.set(c.height,{height:c.height,time,weights:new Map(c.history.at(-1)),retired:c.retired});const v=c.votes.find(x=>x.height===c.height),places=K.placesOf(c.id,c),signers=v?v.weights.map(([a])=>keys.get(a)):[];if(!c.retired&&!signers.includes(founder))signers.push(founder);
+    due=signers.map(k=>C.makeAgree(k,{height:c.height,fingerprint:c.fingerprint},c.id));for(const p of due)say(places,C.encodePost(p),time+20);if(skip(c.height))continue;
+    const step={chain:c.sketch(),time,fullAt:c.height,hash:c.fingerprint},of=n=>trail?.filter(x=>x.chain.height%n===0).at(-1),found={newest:trail?.at(-1),full:trail?.find(x=>x.fullAt===x.chain.height),thousand:of(1000),hundred:of(100)};
+    const base=K.baseFor(c,found),home=K.homesOf(c.id,c,base),made=K.pack(signers[0],c,null,base,home.length);step.hash=made.next.hash;step.fullAt=base?base.fullAt:c.height;for(const t of made.pieces)say(home,t,time+60);say(home,made.notice,time+70);posted.push([c.height,made.pieces.length+1,!base]);
+    trail=[...new Set([of(1000),of(100),step,...(trail??[]).filter(x=>x.fullAt===x.chain.height).slice(-1)])].filter(Boolean).sort((a,b)=>a.chain.height-b.chain.height);if(c.height%1000===0)trail=[step];else if(c.height%100===0)trail=[of(1000),step].filter(Boolean);
+    if(base&&c.height%1000===0&&S.crowded(c)){const sp=S.spines(c),cover=await S.packCover(c,sp);for(const t of S.toPosts(signers[0],c.id,c.height,255,cover))say(K.LEVELS.filter(l=>l>=1000&&c.height%l===0).map(l=>K.levelAddress(c.id,l)),t,time+80);
+      if(c.height%10000===0){let i=0;for(const [no,x] of (await S.deal(step.chain)).entries())if(!incomplete(c.height,no))for(const t of S.toPosts(signers[no%signers.length],c.id,c.height,no,await S.packShelf(x)))say([S.copyAddress(c.id,c.height)],t,time+100+Math.floor(i++/4))}}
+    await on(c,{mail,say,time})}
+  const newcomer=(anchor=20,at)=>{const n=Object.assign(Object.create(FronkNode.prototype),{anchor_:anchors.get(anchor)??null,chain:new C.Chain(genesis),genesis,latest:BigInt(genesis.startRound)+BigInt(c.height),read:0,calls:0,watch(){},log(x){n.said=(n.said??[]).concat(x)}});const all=a=>mail.get(a)??[];
+    n.ledger={time:async()=>time+300,back:async(a,since=0)=>{const l=all(a).filter(m=>m.time>=since);n.read+=l.length;n.calls+=1+Math.floor(l.length/1000);return l},read:async(_,a,max)=>{const l=all(a).slice(-max);n.read+=l.length;return l}};return n};
+  return{c,genesis,mail,newcomer,anchors,posted,say,time:()=>time,founder,keys}}

@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Guest book</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:560px;margin:8vh auto;padding:0 20px;color-scheme:light dark}button,input{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #8886}form{display:flex;gap:8px;margin:20px 0}input{flex:1;min-width:0}li{margin:10px 0;overflow-wrap:anywhere}small{opacity:.7;display:block}ol{list-style:none;padding:0}[hidden]{display:none!important}</style>
+<h1>Guest book</h1><p>Leave a line for 0.1 FRONK. It keeps the last twenty.</p>
+<div id="out"><button id="fronkchain">Connect with FronkChain</button> <span id="wallets"></span></div>
+<p id="in" hidden>You are <b id="who"></b> <button id="leave">Leave</button></p>
+<form id="sign" hidden><input id="text" maxlength="100" required aria-label="Your line" placeholder="Your line"><button>Sign for 0.1 FRONK</button></form>
+<p id="note" role="status"></p><ol id="lines"></ol>
+<script type="module">
+import { Fronk } from './fronk-site.js';
+const q = new URLSearchParams(location.search), $ = id => document.getElementById(id), short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
+const fronk = new Fronk({ app: 1, door: q.get('door') ?? 'http://localhost:4050', home: q.get('home') ?? undefined }); // <- your app's number, and your own address
+const say = t => { $('note').textContent = t; };
+if (fronk.back === 'sent') say('Sent. Your line shows up in about a minute.'); if (fronk.back === 'no') say('OK, nothing was sent.');
+function me() { $('out').hidden = !!fronk.address; $('in').hidden = $('sign').hidden = !fronk.address; $('who').textContent = fronk.address ? short(fronk.address) : ''; }
+$('fronkchain').onclick = () => fronk.connect(); $('leave').onclick = () => { fronk.leave(); me(); };
+setTimeout(() => { for (const n of fronk.wallets.keys()) { const b = document.createElement('button'); b.textContent = `Connect ${n}`; b.onclick = () => fronk.connectWallet(n).then(me, e => say(e.message)); $('wallets').append(b, ' '); } }, 500);
+$('sign').onsubmit = async e => { e.preventDefault(); try { await fronk.use({ data: $('text').value, pay: 0.1 }); $('text').value = ''; if (fronk.wallet) say('Sent. Your line shows up in about a minute.'); } catch (x) { say(x.message); } };
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', address = b => { let n = 0n, s = ''; for (const x of b) n = n * 256n + BigInt(x); while (n) { s = B58[Number(n % 58n)] + s; n /= 58n; } return s; };
+async function show() { try {
+  const b = await fronk.view(), d = new DataView(b.buffer), out = [];
+  for (let at = 0; at < b.length;) { const n = d.getInt32(at, true), li = document.createElement('li'), s = document.createElement('small'); li.textContent = new TextDecoder().decode(b.subarray(at + 40, at + 4 + n)); // textContent, never innerHTML: strangers wrote this
+    s.textContent = `${short(address(b.subarray(at + 4, at + 36)))}, block ${d.getInt32(at + 36, true)}`; li.append(s); out.push(li); at += 4 + n; }
+  $('lines').replaceChildren(...out); } catch (e) { say(e.message); } }
+me(); show(); setInterval(show, 10_000);
+</script></html>

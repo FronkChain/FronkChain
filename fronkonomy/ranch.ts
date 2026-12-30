@@ -3,11 +3,12 @@
 import { caller, drop, fail, FRONK, height, i32At, i64At, keep, lode, more, name, named, number, part, put, put32, read, square } from "../builders/lib/fronk";
 import { costs, fill, free, payFrom, pot } from "./bank";
 import { add, farming, GOLDEN_AT, has, keepStore, KIND_AT, pantry, SEED_AT, store as openStore } from "./farm";
-import { day, findFish, fish, ONE, PODIUM, setTank, tank, without } from "./fishing";
+import { day, fish, PODIUM, take } from "./fishing";
 import { luck } from "./luck";
 import { best, byte, clearBest, climb, int, keepPerson, person, same } from "./people";
 import { s32, s64, s8, say, sWho } from "./say";
 import { CROP } from "./tables";
+import { addCharm, CHARM_ADDS, good, MINE, MOON, PLACES as SPOTS, rested } from "./trip";
 
 const DAY = 1108, LIFE = 30, GROWN = 10, YOUNG = 3, NONE = 255;
 const TALENT: StaticArray<i32> = [2, 3, 1, 2, 2, 2, 3, 1, 0, 3, 2, 1, 2, 0, 4, 1, 1, 2, 2, 3, 0, 1, 1, 3, 1, 1, 0, 4, 3, 1, 3, 1, 1, 1, 1, 3, 1, 1, 0, 4, 3, 1, 0, 3, 0, 2, 4, 1, 3, 1, 1, 3, 1, 1], GIFT: StaticArray<i32> = [3, 1, 5, 4, 0];
@@ -33,7 +34,7 @@ const PRIZE = 5, CUP = 6;                                           // pots: wha
   races: i32; wins: i32; fights: i32; victories: i32; points: i32; fades: i32; born: i32; seen: i32; pet: i32; gone: i32; letters: i32; egg: i32;
   sick: i32; sickAt: i32; tried: i32; nap: i32; warm: i32; hungry: i32; sad: i32;
 }
-const OWNER = 63 * 4, CALLED = OWNER + 32, SIZE = CALLED + 20;
+const OWNER = 63 * 4, CALLED = OWNER + 32, LITTLE = CALLED + 20, CHARM = LITTLE + 4, SIZE = CHARM + 4; // LITTLE: a bit for each day it had a little race on, and four higher up if it won that. Above those, 12 bits for each season's cup: the place, and which season
 const z = (p: StaticArray<u8>): Z => changetype<Z>(changetype<usize>(p));
 const grade = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 36 + i * 4), stat = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 60 + i * 4), trait = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 84 + i * 4);
 const setGrade = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 36 + i * 4, v), setStat = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 60 + i * 4, v), setTrait = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 84 + i * 4, v);
@@ -52,7 +53,7 @@ const went = (from: i32, to: i32, rate: i32): i32 => to * rate / DAY - from * ra
 /** What time did to it since somebody last looked after it. */
 function pass(p: StaticArray<u8>, t: i32): void {
   const a = z(p), from = a.seen - a.born, to = max(from, t - a.born), dt = to - from, empty = max(0, dt - a.full * DAY / 1000), e = to - empty;
-  a.energy = min(1000, a.energy + went(from, to, a.nap ? 1500 : 1000)); a.full = max(0, a.full - went(from, to, 1000));
+  a.energy = min(1000, a.energy + went(from, to, a.nap ? 1500 : 1000) + rested(a.seen, t) * (a.nap ? 1500 : 1000) / DAY); a.full = max(0, a.full - went(from, to, 1000));
   const mood = a.mood - went(from, to, 220) - went(e, to, 300); a.mood = max(0, mood); a.bond = max(0, a.bond - went(e, to, 40)); a.seen = t;
   // A whole day without anything in its belly, or three days of being miserable, and it falls ill. Never out of bad luck alone.
   a.hungry = empty ? a.hungry + empty : 0; a.sad = mood < SAD ? a.sad + min(dt, (SAD - mood) * DAY / (empty ? 520 : 220)) : 0;
@@ -111,8 +112,8 @@ export function feed(x: StaticArray<u8>): void {
   free(); const who = caller(), p = living(int(x, 1)), a = z(p), what = byte(x, 5), no = int(x, 6); if (a.full >= MEALS_FULL) fail("it's full"); if (a.nap) fail("it's asleep");
   let food = 7, times = 1, kind = -1;
   if (no) {
-    if (what != NONE) fail("one thing at a time"); const t = tank(who), i = findFish(t, no), k = i32(t[i * ONE + 4]), spot = fish(k, 0); kind = k; food = spot < 0 ? 7 : 8 + spot; times = 4;
-    if (i64At(t, i * ONE + 45)) { if (!a.shiny) { a.shiny = 1; say(67); sWho(who); s32(a.id); } } setTank(who, without(t, i), t.length / ONE, i);
+    if (what != NONE) fail("one thing at a time"); const one = take(who, no), k = i32(one[4]), spot = fish(k, 0); kind = k; food = spot < 0 ? 7 : 8 + spot; times = 4;
+    if (i64At(one, 45) && !a.shiny) { a.shiny = 1; say(67); sWho(who); s32(a.id); }
   } else {
     openStore(who); let j = 0;
     if (what < 8) { j = what; food = what; } else if (what >= 10 && what < 18) { j = GOLDEN_AT + what - 10; food = what - 10; times = 4; } else if (what >= 20 && pantry(what - 20)) { j = KIND_AT + what - 20; kind = what - 20; food = 8 + fish(kind, 0); } else fail("it can't eat that");
@@ -156,14 +157,18 @@ export function call_(x: StaticArray<u8>): void {
 }
 /** Its last day is over, or somebody lets it go sooner. Only one that lived its whole life and was fond of them leaves an egg. */
 export function goodbye(x: StaticArray<u8>): void {
-  free(); const who = caller(), p = yours(int(x, 1)), a = z(p), over = now() >= ends(p); pass(p, over ? ends(p) : now()); a.gone = now(); openNest(who);
+  free(); const who = caller(), p = yours(int(x, 1)), a = z(p), over = now() >= ends(p); pass(p, over ? ends(p) : now()); a.gone = now(); openNest(who); for (let i = 0; i < YOUNG; i++) drop(number(74, runNo(a.id, i)));
   if (over && a.bond >= BOND) { a.egg = newEgg(); addEgg(a.egg, a.id); }
-  for (let i = 0; i < HERD; i++) if (i32At(nest, 8 + i * 4) == a.id) put32(nest, 8 + i * 4, 0); keepNest(who); save(p); say(65); sWho(who); s32(a.id); s32(a.egg); s8((a.seen - a.born) / DAY);
+  for (let i = 0; i < HERD; i++) if (i32At(nest, 8 + i * 4) == a.id) put32(nest, 8 + i * 4, 0); keepNest(who); const c = i32At(p, CHARM); if (c) { put32(p, CHARM, 0); addCharm(who, c, 1); } save(p); say(65); sWho(who); s32(a.id); s32(a.egg); s8((a.seen - a.born) / DAY);
 }
 
 // ---------------------------------------------------------------- how good it is on the day
 function bonus(p: StaticArray<u8>, s: i32): i32 { let n = 0; for (let i = 0; i < TRAITS; i++) if (HELPS[i] == s) n += levelOf(trait(p, i)) * 6; return min(30, n); }
-const able = (p: StaticArray<u8>, s: i32): i32 => stat(p, s) * (100 + bonus(p, s)) / 100;
+/** What a keepsake is good for: 4, 8 or 12% in one of the six, by the place it comes from. */
+const SUITS: StaticArray<i32> = [1, 4, 5, 0, 2, 3], charmed = (p: StaticArray<u8>, s: i32): i32 => { const c = i32At(p, CHARM) - 1; return c >= 0 && SUITS[c % SPOTS] == s ? CHARM_ADDS[c / SPOTS] : 0; };
+/** Puts a keepsake on one of the caller's own, and returns the one it had. */
+export function wears(id: i32, c: i32): i32 { const p = yours(id), had = i32At(p, CHARM); put32(p, CHARM, c); save(p); return had; }
+const able = (p: StaticArray<u8>, s: i32): i32 => stat(p, s) * (100 + bonus(p, s) + charmed(p, s)) / 100;
 const form = (p: StaticArray<u8>, s: i32): i32 => able(p, s) * (70 + z(p).energy / 50 + z(p).mood / 100) / 100;
 /** For putting even ones against each other: its three best count twice as much as the rest. */
 function rating(p: StaticArray<u8>): i32 {
@@ -199,6 +204,29 @@ function looks(b: StaticArray<u8>, at: i32, p: StaticArray<u8>): void { const a 
 function put16(b: StaticArray<u8>, at: i32, v: i32): void { store<u16>(changetype<usize>(b) + at, u16(v)); }
 
 const ONE_RUN = 15, HEATS_AT = 6;                                   // a course of five, how many ran; then each: what it looks like if it's wild, its number, and five times
+/** How long one stretch takes it. The top bit says that it tripped, for whoever watches. */
+function stretch(p: StaticArray<u8>, c: i32, k: i32, wits: i32, spread: i32): i32 {
+  let t = 4000000 / (900 + form(p, NEEDS[c])); t = t * (100 - spread / 2 - (z(p).temper == 2 && k >= 3 ? 4 : 0) + roll(70 + k, spread + 1)) / 100;
+  const trips = roll(80 + k, 100) < max(2, 14 - wits / 60); if (trips) t = t * 118 / 100; return t | i32(trips) << 15;
+}
+// ---------------------------------------------------------------- little races: for those too young for the big ones, once a day, in the very next round. Nobody wins FRONK in them
+const LITTLE_TIRES = 60, runNo = (id: i32, day: i32): i32 => id << 2 | day;
+export function little(x: StaticArray<u8>): void {
+  free(); const p = living(int(x, 1)), a = z(p), d = (now() - a.born) / DAY, had = i32At(p, LITTLE); if (d >= YOUNG) fail("it's big enough for the real races now");
+  if (had >> d & 1) fail("one race a day is plenty for a little one"); if (a.nap) fail("it's asleep"); if (a.sick) fail("it's ill"); put32(p, LITTLE, had | 1 << d); save(p);
+  const o = new StaticArray<u8>(41); o[0] = 3; put(o, 1, caller()); put32(o, 33, a.id); put32(o, 37, d); later(o);
+}
+/** Against three wild little ones that are about as good. */
+function runLittle(o: StaticArray<u8>): void {
+  const id = i32At(o, 33), d = i32At(o, 37), p = load_(id), a = z(p); if (a.gone) return; about(id);
+  const main = (id + d) % 4, c = StaticArray.fromArray([main, roll(60, 4), main, roll(61, 4), main]), P = new StaticArray<StaticArray<u8>>(LEAST), T = new StaticArray<i32>(LEAST), b = new StaticArray<u8>(HEATS_AT + LEAST * ONE_RUN), good = rating(p); P[0] = p; for (let i = 1; i < LEAST; i++) P[i] = wild(1000 + id * LEAST + i, good);
+  for (let k = 0; k < LEGS; k++) b[k] = u8(c[k]); b[5] = 1;
+  for (let i = 0; i < LEAST; i++) { const q = P[i], wits = form(q, 5); about(z(q).id); looks(b, HEATS_AT + i * ONE_RUN, q); for (let k = 0; k < LEGS; k++) { const t = stretch(q, c[k], k, wits, 18); put16(b, HEATS_AT + i * ONE_RUN + 5 + k * 2, t); T[i] += t & 32767; } }
+  let place = 0; for (let i = 1; i < LEAST; i++) if (T[i] < T[0]) place++;
+  for (let i = 0; i < d; i++) drop(number(74, runNo(id, i))); keep(number(74, runNo(id, d)), b);
+  a.energy = max(0, a.energy - LITTLE_TIRES); a.mood = min(1000, a.mood + (place ? 40 : 80)); a.bond = min(1000, a.bond + 6); if (!place) put32(p, LITTLE, i32At(p, LITTLE) | 16 << d); save(p);
+  say(71); sWho(part(o, 1, 32)); s32(id); s32(runNo(id, d)); s8(place + 1); s8(LEAST);
+}
 function runRace(r: Ranch): void {
   const key = number(65, r.race), n = r.runners, l = read(key, n * 8), out = number(84, r.race);
   if (r.heat == 0) {                                                 // three stretches were known, and ORE picks the other two and the order
@@ -215,8 +243,7 @@ function runRace(r: Ranch): void {
     for (let i = 0; i < all; i++) {
       const p = P[i], a = z(p), wits = form(p, 5), spread = a.temper == 3 ? 12 : 18; about(a.id); let sum = 0, c = r.course; looks(b, i * ONE_RUN, p);
       for (let k = 0; k < LEGS; k++, c /= 4) {
-        let t = 4000000 / (900 + form(p, NEEDS[c % 4])); t = t * (100 - spread / 2 - (a.temper == 2 && k >= 3 ? 4 : 0) + roll(70 + k, spread + 1)) / 100;
-        const trips = roll(80 + k, 100) < max(2, 14 - wits / 60); if (trips) t = t * 118 / 100; put16(b, i * ONE_RUN + 5 + k * 2, t | i32(trips) << 15); sum += t; // the top bit is for whoever watches it
+        const t = stretch(p, c % 4, k, wits, spread); put16(b, i * ONE_RUN + 5 + k * 2, t); sum += t & 32767;
       }
       T[i] = sum;
     }
@@ -279,7 +306,7 @@ const MYTHS: StaticArray<i32> = [5, 6, 7, 8];
 function comeOut(o: StaticArray<u8>): void {
   const who = part(o, 1, 32), id = i32At(o, 33), parent = i32At(o, 37), p = new StaticArray<u8>(SIZE), a = z(p), q = load_(parent); about(id); a.id = id; put(p, OWNER, who);
   if (!parent) {
-    a.body = roll(7, 1000) ? square() % 5 : MYTHS[roll(8, 4)]; a.kind = square() / 5; a.gen = 1; a.shiny = i32(lode()); for (let i = 0; i < 6; i++) setGrade(p, i, TALENT[a.body * 6 + i] + i32(GIFT[a.kind] == i));
+    a.body = roll(7, 1000) ? square() % 5 : MYTHS[roll(8, 4)]; a.kind = square() / 5; a.gen = 1; a.shiny = i32(lode() || (good() == MOON && roll(16, 25) == 0)); for (let i = 0; i < 6; i++) setGrade(p, i, TALENT[a.body * 6 + i] + i32(GIFT[a.kind] == i));
     const x = roll(1, 6), y = roll(2, 6), w = roll(3, 6); setGrade(p, x, grade(p, x) + 1); setGrade(p, y, grade(p, y) + 1); setGrade(p, w, grade(p, w) - 1); for (let i = 0; i < 6; i++) setGrade(p, i, clamp(grade(p, i), 0, 5));
   } else {
     const rare = z(q).body > 4; a.body = rare ? (roll(15, 20) ? roll(11, 5) : z(q).body) : roll(10, 100) < 80 ? z(q).body : roll(11, 5); a.kind = roll(12, 100) < 70 ? z(q).kind : roll(13, 5); a.gen = z(q).gen + 1; a.parent = parent; a.shiny = i32(lode() || (z(q).shiny && roll(14, 4) == 0));
@@ -291,7 +318,7 @@ function comeOut(o: StaticArray<u8>): void {
 }
 /** In the round that ORE's Motherlode hits in, every drill is a lucky one and nobody falls ill of it. */
 function trained(o: StaticArray<u8>): void {
-  const p = load_(i32At(o, 33)), a = z(p), s = i32(o[37]), hard = i32(o[38]), mood = i32At(o, 39), n = i32At(o, 51), sure = lode(), lucky = i32(sure) | i32At(o, 47) >> square() & 1, c = 200 + n % 100 * 2; about(a.id); let gain = 0;
+  const p = load_(i32At(o, 33)), a = z(p), s = i32(o[37]), hard = i32(o[38]), mood = i32At(o, 39), n = i32At(o, 51), sure = lode(), lucky = i32(sure || good() == MINE) | i32At(o, 47) >> square() & 1, c = 200 + n % 100 * 2; about(a.id); let gain = 0;
   if (!sure && o[55] & 1 && !a.sick && roll(c + 200, 100) < (hard ? 40 : 25)) fallIll(p, hard ? 3 : 1, now());
   if (!lucky && roll(c, 100) < i32At(o, 43)) a.mood = max(0, a.mood - 40);
   else {
@@ -305,12 +332,17 @@ function trained(o: StaticArray<u8>): void {
 export function bodyOf(id: i32, who: StaticArray<u8>): i32 { if (id <= 0) return -1; const p = load_(id); return z(p).id == id && same(part(p, OWNER, 32), who) ? z(p).body : -1; }
 export function morning(): void {
   const r = ranch(); if (!r.race) { r.race = r.bout = 1; r.raceAt = height() + EVERY; r.boutAt = height() + EVERY / 2; }
-  let n = 0; for (; n < r.queue && more(1500000); n++) { const key = number(81, r.from + n), o = read(key, 56); drop(key); if (o[0] == 1) comeOut(o); else trained(o); } r.from += n; r.queue -= n; if (!r.queue) r.from = 0;
+  let n = 0; for (; n < r.queue && more(1500000); n++) { const key = number(81, r.from + n), o = read(key, 56); drop(key); if (o[0] == 1) comeOut(o); else if (o[0] == 3) runLittle(o); else trained(o); } r.from += n; r.queue -= n; if (!r.queue) r.from = 0;
   if (height() >= r.raceAt) { if (r.runners) runRace(r); else { r.race++; r.raceAt = height() + EVERY; } }
   if (height() >= r.boutAt) { if (r.fighters) runFights(r); else r.boutAt = height() + EVERY; }
 }
 /** Sometimes there's an egg on the hook. */
 export function found(who: StaticArray<u8>): void { openNest(who); if (nestFull()) return; addEgg(newEgg(), 0); keepNest(who); say(60); sWho(who); }
 export function ranchDayOver(season: bool): void {
-  if (!season) return; const l = best(SEASON), all = pot(CUP); for (let i = 0; i < min(i32At(l, 0), PODIUM.length); i++) { const who = part(l, 4 + i * 40, 32); say(66); sWho(who); s64(payFrom(CUP, who, all * PODIUM[i] / 100)); s8(i + 1); s64(i64At(l, 36 + i * 40)); s32(day().season); } clearBest(SEASON);
+  if (!season) return; const l = best(SEASON), all = pot(CUP); for (let i = 0; i < min(i32At(l, 0), PODIUM.length); i++) { const who = part(l, 4 + i * 40, 32); say(66); sWho(who); s64(payFrom(CUP, who, all * PODIUM[i] / 100)); s8(i + 1); s64(i64At(l, 36 + i * 40)); s32(day().season); crown(who, i + 1); } clearBest(SEASON);
+}
+/** The one that brought in the most, of those still with somebody who won something, keeps a cup for good. Two at most: nobody lives through more. */
+function crown(who: StaticArray<u8>, place: i32): void {
+  const n = read(name(78, who), 24); let top = 0, id = 0; for (let j = 0; j < HERD; j++) { const k = i32At(n, 8 + j * 4); if (!k) continue; const a = z(load_(k)); if (a.id && a.points > top) { top = a.points; id = k; } }
+  if (!id) return; const p = load_(id), had = i32At(p, LITTLE), to = had >> 8 & 15 ? 20 : 8; put32(p, LITTLE, had & ~(4095 << to) | (place | (day().season & 255) << 4) << to); save(p); say(72); sWho(who); s32(id); s8(place); s32(day().season);
 }

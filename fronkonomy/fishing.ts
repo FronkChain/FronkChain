@@ -2,13 +2,14 @@
 import { amount, caller, drop, early, fail, FRONK, height, i32At, i64At, keep, lode, more, name, number, part, put, put32, put64, read, round, square, time } from "../builders/lib/fronk";
 import { costs, DAILY, fees, fill, free, payFrom, pot, RUNS, SEASONAL } from "./bank";
 import { COLS, FISH, KINDS } from "./fish";
+import { BEACH, good } from "./trip";
 import { luck, NOBODY } from "./luck";
-import { stockFish } from "./farm";
+import { add, has, keepStore, KIND_AT, level, stockFish, store as openStore } from "./farm";
 import { found } from "./ranch";
 import { best, byte, clearBest, climb, holder, int, keepPerson, lots, lotsIn, person, same, TOP } from "./people";
 import { s32, s64, s8, say, sWho } from "./say";
 
-export const ROOM = 50, MOST_BAIT = 500, BAIT: i64 = FRONK / 20;
+export const ROOM = 100, MOST_BAIT = 500, BAIT: i64 = FRONK / 20;
 const CAST: i64 = FRONK / 4, MAX_ROD = 6, DAY = 1108, WEAR = 7 * DAY, TROPHY = 2, SEASON_DAYS = 30;
 const RODS: StaticArray<i64> = [0, 2500000, 6000000, 16000000, 40000000, 100000000];
 const NEAR: StaticArray<i32> = [60, 55, 50, 45, 40], MISS: StaticArray<i32> = [14, 12, 10, 9, 8];
@@ -21,6 +22,7 @@ export const fish = (i: i32, col: i32): i32 => FISH[i * COLS + col];
 @unmanaged export class Day {
   ends: i64; since: i32; weather: i32; hot: i32; no: i32;          // which day this is, counting from 1
   season: i32; days: i32; fish: i32; hats: i32; scorers: i32; queue: i32; from: i32; best: i32; weight: i32; worth: i32;
+  era: i32; spare: i32;                                             // 1 since levels are the way they are now, so that pages can tell
 }
 const DAY_AT = name(68), DAY_SIZE = 72, BEST_AT = name(66);        // "D", and "B" for who has the day's best fish
 let today: Day | null = null, page: StaticArray<u8> | null = null;
@@ -30,14 +32,15 @@ export function day(): Day { if (!today) { page = read(DAY_AT, DAY_SIZE); today 
   seen: i64; points: i64; score: i64;                               // kinds seen, a bit for each; points this season; and today
   rod: i32; casts: i32; catches: i32; junk: i32; best: i32; weight: i32; since: i32; season: i32; scoreDay: i32; scoreAt: i32; waiting: i32; last: i32;
   b0: i32; b1: i32; b2: i32; b3: i32; b4: i32; b5: i32;             // worms, and the lure of each place
+  before: i64;                                                      // points from seasons that are over
 }
-const ANGLER_SIZE = 96, at = (who: StaticArray<u8>): StaticArray<u8> => name(97, who);
+const ANGLER_SIZE = 104, SHOWN = 96, at = (who: StaticArray<u8>): StaticArray<u8> => name(97, who);
 let gear: StaticArray<u8> = new StaticArray<u8>(ANGLER_SIZE);
 /** Somebody's gear as it is right now, with a worn rod and a new season taken in. */
 export function angler(who: StaticArray<u8>): Angler {
   gear = read(at(who), ANGLER_SIZE); const a = changetype<Angler>(changetype<usize>(gear)), d = day();
   if (a.rod == 0) { a.rod = 1; a.best = -1; }
-  if (a.season != d.season) { a.season = d.season; a.points = 0; }
+  if (a.season != d.season) { a.before += a.points; a.season = d.season; a.points = 0; }
   if (a.rod == MAX_ROD && height() - a.since >= WEAR) a.rod--;
   return a;
 }
@@ -50,7 +53,7 @@ export const setBait = (a: Angler, i: i32, n: i32): void => store<i32>(changetyp
 // number, kind, weight, block, who caught it, the round that made it shiny, and 1 if it was bought
 export const ONE = 54; const SHEET = 18;
 const sheet = (who: StaticArray<u8>, i: i32): StaticArray<u8> => { const b = new StaticArray<u8>(34); b[0] = 116; put(b, 1, who); b[33] = u8(i); return b; };
-export function tank(who: StaticArray<u8>): StaticArray<u8> {
+function pages(who: StaticArray<u8>): StaticArray<u8> {
   let all = new StaticArray<u8>(0);
   for (let i = 0; i < 256; i++) {
     const p = read(sheet(who, i), 2 + ONE * SHEET), n = i32(load<u16>(changetype<usize>(p))); if (!n) return all;
@@ -68,19 +71,41 @@ export function setTank(who: StaticArray<u8>, all: StaticArray<u8>, was: i32, fi
   }
 }
 const size = (kind: i32, weight: i32): i32 => i32(i64(weight - fish(kind, 2)) * 1000 / (fish(kind, 3) - fish(kind, 2)));
-/** Whether fish i makes way before fish j: presents first, then the most common, the smallest, the newest. */
-function worse(t: StaticArray<u8>, i: i32, j: i32, who: StaticArray<u8>): bool {
-  const a = i * ONE, b = j * ONE, mine = (x: i32): i32 => (x != 0 ? 1 : 0);
-  const p = own(t, a, who), q = own(t, b, who); if (p != q) return p < q;
-  const k = i32(t[a + 4]), l = i32(t[b + 4]); if (fish(k, 1) != fish(l, 1)) return fish(k, 1) < fish(l, 1);
-  const s = size(k, i32At(t, a + 5)), r = size(l, i32At(t, b + 5)); if (s != r) return s < r;
-  return i32At(t, a) > i32At(t, b);
-}
-function own(t: StaticArray<u8>, a: i32, who: StaticArray<u8>): i32 { return t[a + 53] || memory.compare(changetype<usize>(t) + a + 13, changetype<usize>(who), 32) == 0 ? 1 : 0; }
 export function without(t: StaticArray<u8>, i: i32): StaticArray<u8> { const b = new StaticArray<u8>(t.length - ONE); memory.copy(changetype<usize>(b), changetype<usize>(t), i * ONE); memory.copy(changetype<usize>(b) + i * ONE, changetype<usize>(t) + (i + 1) * ONE, t.length - (i + 1) * ONE); return b; }
-/** Shiny ones take no room. */
-export function crowd(t: StaticArray<u8>): i32 { let n = 0; for (let a = 0; a < t.length; a += ONE) if (i64At(t, a + 45) == 0) n++; return n; }
 export function findFish(t: StaticArray<u8>, no: i32): i32 { for (let a = 0; a < t.length; a += ONE) if (i32At(t, a) == no) return a / ONE; fail("you don't have that fish"); return -1; }
+/** Of rare, epic and legendary ones only the biggest of each kind is kept as it is. The others are just counted, next to the crops. Shiny ones and the very rarest are kept one by one. */
+export const counted = (k: i32): bool => k < KINDS && fish(k, 1) >= TROPHY && fish(k, 1) < 5, plainOne = (t: StaticArray<u8>, a: i32): bool => counted(i32(t[a + 4])) && i64At(t, a + 45) == 0;
+/** What somebody has one by one. Before all this, up to fifty were kept like that: whoever has several of a kind is put in order the first time. */
+export function tank(who: StaticArray<u8>): StaticArray<u8> {
+  const t = pages(who), top = new StaticArray<i32>(KINDS); let more_ = 0;
+  for (let a = 0; a < t.length; a += ONE) if (plainOne(t, a)) { const k = i32(t[a + 4]), at_ = top[k] - 1; if (at_ < 0) top[k] = a + 1; else { more_++; if (i32At(t, a + 5) > i32At(t, at_ + 5)) top[k] = a + 1; } }
+  if (!more_) return t;
+  const b = new StaticArray<u8>(t.length - more_ * ONE); let n = 0; openStore(who);
+  for (let a = 0; a < t.length; a += ONE) { const k = i32(t[a + 4]); if (plainOne(t, a) && top[k] != a + 1) { add(KIND_AT + k, 1); continue; } memory.copy(changetype<usize>(b) + n, changetype<usize>(t) + a, ONE); n += ONE; }
+  keepStore(who); setTank(who, b, t.length / ONE); return b;
+}
+/** Take one out: by its number, or below zero one of those that are only counted, -1 for the first kind. Those have no number and no weight. */
+export function take(who: StaticArray<u8>, no: i32): StaticArray<u8> {
+  const t = tank(who); if (no >= 0) { const i = findFish(t, no), one = part(t, i * ONE, ONE); setTank(who, without(t, i), t.length / ONE, i); return one; }
+  const k = -1 - no; if (!counted(k)) fail("you don't have that fish"); openStore(who); if (has(KIND_AT + k) < 1) fail("you don't have that fish"); add(KIND_AT + k, -1); keepStore(who); const one = new StaticArray<u8>(ONE); one[4] = u8(k); return one;
+}
+/** And put one in. Returns whether it's kept as it is. */
+export function place(who: StaticArray<u8>, one: StaticArray<u8>): bool {
+  const t = tank(who), n = t.length / ONE, k = i32(one[4]); let at_ = n;
+  if (plainOne(one, 0)) { if (!i32At(one, 0)) { stockFish(who, k); return false; } for (let i = 0; i < n; i++) if (i32(t[i * ONE + 4]) == k && plainOne(t, i * ONE)) at_ = i; if (at_ < n) { stockFish(who, k); if (i32At(one, 5) <= i32At(t, at_ * ONE + 5)) return false; } }
+  const all = new StaticArray<u8>(max(n, at_ + 1) * ONE); put(all, 0, t); put(all, at_ * ONE, one); setTank(who, all, n, at_); return true;
+}
+
+/** One of the very rarest that somebody can do without: they have another of its kind that's at least as big. Shiny ones never are. */
+export function spare(who: StaticArray<u8>, no: i32): bool {
+  if (no < 0) return false; const t = tank(who), a = findFish(t, no) * ONE; if (fish(i32(t[a + 4]), 1) < 5 || i64At(t, a + 45) != 0) return false;
+  for (let b = 0; b < t.length; b += ONE) if (b != a && t[b + 4] == t[a + 4] && i32At(t, b + 5) >= i32At(t, a + 5)) return true;
+  return false;
+}
+/** How many trophies somebody has, on display and counted. Shiny ones take no room. */
+export function crowd(who: StaticArray<u8>): i32 { const t = tank(who); let n = 0; for (let a = 0; a < t.length; a += ONE) if (i64At(t, a + 45) == 0) n++; openStore(who); for (let k = 0; k < KINDS; k++) if (counted(k)) n += has(KIND_AT + k); return n; }
+/** One too many: the most common of those that are only counted swims off. What's on display always stays. */
+function squeeze(who: StaticArray<u8>): void { if (crowd(who) <= ROOM) return; let out = -1; for (let k = 0; k < KINDS; k++) if (counted(k) && has(KIND_AT + k) > 0 && (out < 0 || fish(k, 1) < fish(out, 1))) out = k; if (out >= 0) { add(KIND_AT + out, -1); keepStore(who); } }
 
 // ---------------------------------------------------------------- what people do
 function share(price: i64, top: bool): void { costs(price); fill(DAILY, price * (top ? 30 : 35) / 100); fill(SEASONAL, price * (top ? 10 : 15) / 100); }
@@ -100,7 +125,7 @@ export function cast(x: StaticArray<u8>): i32 {
 }
 export function rod(x: StaticArray<u8>): void {
   const who = caller(), a = angler(who); if (a.rod >= MAX_ROD) fail("there is no better rod");
-  if (x.length != 2 || i32(x[1]) != a.rod + 1) fail("rods come one level at a time");
+  if (x.length != 2 || i32(x[1]) != a.rod + 1) fail("rods come one level at a time"); if (level((a.before + a.points) / 200) < a.rod * 10) fail("that rod takes a higher fishing level");
   share(RODS[a.rod], a.rod + 1 == MAX_ROD); a.rod++; a.since = height(); keep(at(who), gear);
 }
 export function buyBait(x: StaticArray<u8>): void {
@@ -110,13 +135,10 @@ export function buyBait(x: StaticArray<u8>): void {
 }
 export function give(x: StaticArray<u8>): void {
   free(); if (x.length != 37) fail("say which fish, and to whom");
-  const who = caller(), to = part(x, 5, 32), mine = tank(who), i = findFish(mine, i32At(x, 1)), theirs = tank(to), one = part(mine, i * ONE, ONE);
-  if (memory.compare(changetype<usize>(who), changetype<usize>(to), 32) == 0) fail("that's you");
-  if (i64At(one, 45) == 0 && crowd(theirs) >= ROOM) fail("their tank is full");
-  one[53] = 0; const more = new StaticArray<u8>(theirs.length + ONE); put(more, 0, theirs); put(more, theirs.length, one);
-  setTank(who, without(mine, i), mine.length / ONE, i); setTank(to, more, theirs.length / ONE, theirs.length / ONE);
+  const who = caller(), to = part(x, 5, 32); if (memory.compare(changetype<usize>(who), changetype<usize>(to), 32) == 0) fail("that's you");
+  if (i32At(x, 1) >= 0 && !spare(who, i32At(x, 1))) fail("what's on display is yours for good"); const one = take(who, i32At(x, 1)); if (crowd(to) >= ROOM) fail("they have all the trophies somebody can have"); one[53] = 0; place(to, one);
 }
-export function release(x: StaticArray<u8>): void { free(); if (x.length != 5) fail("say which fish"); const who = caller(), t = tank(who), i = findFish(t, i32At(x, 1)); say(5); sWho(who); s8(t[i * ONE + 4]); s32(i32At(t, i * ONE + 5)); s64(i64At(t, i * ONE + 45)); setTank(who, without(t, i), t.length / ONE, i); }
+export function release(x: StaticArray<u8>): void { free(); if (x.length != 5) fail("say which fish"); const who = caller(), t = take(who, i32At(x, 1)); say(5); sWho(who); s8(t[4]); s32(i32At(t, 5)); s64(i64At(t, 45)); }
 
 // ---------------------------------------------------------------- when ORE's round is over
 const OWN_: StaticArray<i32> = [48, 40, 36, 32], NEXT: StaticArray<i32> = [0, 12, 10, 8]; // what a catch is worth in quarters, by how many squares were covered: 1, 4, 6 or 9
@@ -130,7 +152,7 @@ function hook(who: StaticArray<u8>, level: i32, spot: i32, with_: i32, tile: i32
   boon = mine ? OWN_[s] : next ? NEXT[s] : 0; if (next) flags |= 1;
   for (let i = 0; i < 5; i++) if (luck(who, 100 + MYTHICS[i], cheap ? i64(ODDS[i]) * 5 / 2 : ODDS[i]) == 0) { const k = MYTHICS[i]; value(k, fish(k, 2) + i32(luck(who, 5, fish(k, 3) - fish(k, 2) + 1))); return; }
   if (sharesOf != d.no) { sharesOf = d.no; for (let i = 0; i < 120; i++) shares[i] = 0; }
-  const extra = (spot == d.hot ? 10 : 0) + (level >= MAX_ROD ? 10 : 0), bite = BITE[d.weather] + extra, rare = RARE[d.weather] + extra;
+  const extra = (spot == d.hot ? 10 : 0) + (level >= MAX_ROD ? 10 : 0) + (good() == BEACH ? 10 : 0), bite = BITE[d.weather] + extra, rare = RARE[d.weather] + extra;
   const chance = next ? min(9000, (NEAR[spot] + (with_ & 1 ? 15 : 0)) * (100 + bite)) : min(2500, (MISS[spot] + (with_ & 1 ? 5 : 0)) * (100 + bite));
   if (!mine && luck(who, 1, 10000) >= chance) { if (luck(who, 2, 10) == 0) trash = i32(luck(who, 3, 5)); return; }
   const col = 5 + (mine ? s : next ? 4 : 5), sort = ((spot * 6 + col - 5) * 2 + i32(level >= MAX_ROD)) * 2 + (with_ >> 1 & 1); let all = shares[sort];
@@ -166,7 +188,7 @@ export function dayOver(season: bool): void {
 /** The day has turned: a new one, and maybe a new season. */
 export function turn(season: bool): void { const d = day(); d.days++; if (season) { d.season++; d.days = 0; } newDay(); }
 export const lastDay = (): bool => day().days + 1 >= SEASON_DAYS;
-export function begin(): void { const d = day(); if (d.no == 0) { d.season = 1; newDay(); } }
+export function begin(): void { const d = day(); if (d.no == 0) { d.season = 1; newDay(); } d.era = 1; }
 
 /** One line comes out of the water. `q`: who, the place, the square, if it's wide, and what's on the hook. Whoever it is was looked up last. */
 const EGGS = 120, ENOUGH = 600000;                                             // steps: far more than one cast takes, even with a full tank
@@ -182,10 +204,7 @@ function land(a: Angler, who: StaticArray<u8>, q: StaticArray<u8>, won: i32, sur
       const first = i32At(old, 32) == 0; if (first || w > i32At(old, 32)) { if (first) put(old, 40, who); put(old, 0, who); put32(old, 32, w); put32(old, 36, height()); keep(key, old); flags |= first ? 4 : 8; }
       if (shiny) flags |= 16;
       if (shiny || fish(k, 1) >= TROPHY) {
-        const t = tank(who), had = t.length / ONE, one = new StaticArray<u8>(ONE); d.fish++; put32(one, 0, d.fish); one[4] = u8(k); put32(one, 5, w); put32(one, 9, height()); put(one, 13, who); if (shiny) put64(one, 45, round());
-        let all = new StaticArray<u8>(t.length + ONE), from = had; put(all, 0, t); put(all, t.length, one);
-        if (crowd(all) > ROOM) { let out = -1; for (let j = 0; j <= had; j++) if (i64At(all, j * ONE + 45) == 0 && (out < 0 || worse(all, j, out, who))) out = j; all = without(all, out); from = out; }
-        setTank(who, all, had, from); for (let j = 0; j < all.length; j += ONE) if (i32At(all, j) == d.fish) flags |= 64;
+        const one = new StaticArray<u8>(ONE); d.fish++; put32(one, 0, d.fish); one[4] = u8(k); put32(one, 5, w); put32(one, 9, height()); put(one, 13, who); if (shiny) put64(one, 45, round()); if (place(who, one)) flags |= 64; if (!shiny) squeeze(who);
       }
       if (!shiny && fish(k, 1) < TROPHY) stockFish(who, k);         // the small ones are for the kitchen
       if (a.scoreDay != d.no) { a.scoreDay = d.no; a.score = 0; a.scoreAt = d.scorers++; }
@@ -256,7 +275,7 @@ export function save(): void { if (today) keep(DAY_AT, page!); }
 // ---------------------------------------------------------------- for pages
 export function show(x: StaticArray<u8>): StaticArray<u8> | null {
   if (x[0] == 1) { const b = new StaticArray<u8>(DAY_SIZE + 48); put(b, 0, read(DAY_AT, DAY_SIZE)); put(b, DAY_SIZE, read(BEST_AT, 32)); put64(b, DAY_SIZE + 32, pot(DAILY)); put64(b, DAY_SIZE + 40, pot(SEASONAL)); return b; }
-  if (x[0] == 2 && x.length == 33) { const who = part(x, 1, 32); angler(who); const t = tank(who), b = new StaticArray<u8>(ANGLER_SIZE + t.length); put(b, 0, gear); put(b, ANGLER_SIZE, t); return b; }
+  if (x[0] == 2 && x.length == 33) { const who = part(x, 1, 32); angler(who); const t = pages(who), b = new StaticArray<u8>(SHOWN + t.length); put(b, 0, part(gear, 0, SHOWN)); put(b, SHOWN, t); return b; }
   if (x[0] == 3) { const b = new StaticArray<u8>(KINDS * 72); for (let i = 0; i < KINDS; i++) put(b, i * 72, read(number(114, i), 72)); return b; }
   if (x[0] == 4) return best(LEADERS);
   if (x[0] == 5 && x.length == 5) return read(number(87, i32At(x, 1)), 124);

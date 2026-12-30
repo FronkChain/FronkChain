@@ -2177,6 +2177,13 @@ test('the market page: a purchase stays in view until it is in a block, and the 
   wait(bid(b, 10n)); assert.equal(list(b).rows[0].height, null, 'confirming'); go(bid(b, 10n)); const next = bid(c, 20n); wait(next);
   let x = see(b).auction; assert.ok(x.passing); assert.deepEqual(x.bids.rows.map(r => r.bid), ['20', '10']); assert.ok(!see(c).auction.passing); assert.ok(!node.notices().some(n => n.kind === 'outbid'), 'not until it’s in a block');
   go(next); x = see(b).auction; assert.ok(!x.passing && x.bids.all); assert.equal(node.notices().filter(n => n.kind === 'outbid').length, 1);
+  // What the dot in the menu was for, until that wallet has looked.
+  { const was = node.seen_; node.seen_ = { ...was, market: 0, of: {} }; node.wallets = [{ ...a, name: 'A' }, { ...b, name: 'B' }];
+    assert.deepEqual(see(a).news.map(n => [n.kind, n.amount, n.by.address]), [['sold', '9.5', b.address]]); assert.deepEqual(see(b).news.map(n => [n.kind, n.bid]), [['outbid', '20']], 'a purchase of your own is no news'); assert.equal(see(c).news.length, 0);
+    for (const k of [a, b, c]) assert.equal(see(k).news.length > 0, k !== c && node.attention(undefined, undefined, k.address).market, 'a dot always has something behind it');
+    node.seen_.bell = 0; const bell = k => node.notices().filter(n => n.fresh && n.to?.address === k.address && ['sold', 'outbid'].includes(n.kind)).length; assert.deepEqual([bell(a), bell(b)], [1, 1]);
+    node.look('told', a.address, see(a).news[0].height); assert.deepEqual([bell(a), bell(b)], [0, 1], 'closed is read, for that wallet'); node.look('told', b.address, chain.height); assert.equal(bell(b), 1, 'being outbid isn’t in that box');
+    node.look('market', a.address); assert.equal(see(a).news.length, 0); assert.equal(see(b).news.length, 1, 'each wallet for itself'); node.seen_ = was; node.wallets = [{ ...b, name: 'B' }]; }
   // And in the activity: what came back, and what a sale brought in.
   chain.blocks.slice(-1)[0].events ??= []; const line = (k, kind) => { node.wallets = [{ ...k, name: 'x' }]; const l = node.view(k.address).activity.filter(y => y.kind === kind); node.wallets = [{ ...b, name: 'B' }]; return l; };
   const refund = line(b, 'outbid'); assert.equal(refund.length, 1); assert.equal(refund[0].amount, '10'); assert.equal(refund[0].auction, 1); assert.equal(refund[0].to, c.address); assert.equal(line(c, 'outbid').length, 0); const sale = line(a, 'sold'); assert.equal(sale[0].amount, '9.5'); assert.match(sale[0].goods, /900 g/);
@@ -2259,6 +2266,14 @@ test('the wall’s light: squares others painted since you looked, and a notice 
   let x = paint(b, 10, 11); assert.deepEqual([x.wall, x.wallNew], [true, 2]); assert.equal(bell().length, 0, 'an empty square is nobody’s'); x = paint(c, 2, 3, 12); assert.equal(x.wallNew, 5); assert.deepEqual(bell().map(n => [n.by.address, n.to.address, n.n, n.fresh]), [[c.address, a.address, 2, true]]);
   node.look('wall'); assert.equal(node.attention(null).wall, false); paint(b, 2, 13); assert.equal(bell().length, 1, 'that one was c’s by then'); assert.equal(node.attention(null).wallNew, 2); paint(a, 13); assert.equal(node.attention(null).wallNew, 1, 'yours now');
   const again = new FronkNode({ dir, genesis: node.genesis, ore: {}, postRpc: 'http://x', log: () => {} }); assert.equal([...again.journal.values()].flatMap(e => e.over ?? []).reduce((m, o) => m + o.n, 0), 4, 'and it’s remembered');
+});
+test('compost on its way is not a new planting', async t => {
+  const { farmView } = await import('../src/farmview.js'), w = market(), { chain, who: [a] } = w, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fronk-wetter-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const node = new FronkNode({ dir, genesis: C.makeGenesis({ founder: a.address, startRound: 1, oreNetwork: 'x', postNetwork: 'x' }), ore: {}, postRpc: 'http://x', log: () => {} }); node.chain = chain; node.wallets = [{ ...a, name: 'A' }]; node.pending = [];
+  const now = i => chain.sky.water[i], put = l => W.keepFarmer(chain, a.address, { ...W.farmer(chain, a.address), plots: Array.from({ length: 125 }, (_, i) => l[i] ?? null) }), see = i => { const { crop, coming, wetter, ripe } = farmView(node, a.address).fields[0].plots[i] ?? {}; return [crop, !!coming, !!wetter, !!ripe]; };
+  put([{ crop: 5, from: now(0) - 1 }, { crop: 0, from: now(1) - 500 }]); w.put(a, x => { x.golden[0] = 1; }); assert.deepEqual([see(0), see(1)], [[5, false, false, false], [0, false, false, true]]);
+  node.pending = [{ op: w.op(a, 'compost', 0n, { field: 0, crop: 0, fish: 0 }) }]; assert.deepEqual(see(0), [5, false, true, false], 'the same plant, with more water on the way'); assert.deepEqual(see(1), [0, false, false, true], 'it was ripe already');
+  node.pending = [{ op: w.op(a, 'farm', 20_000n, { crop: 0, mask: W.toMask([1]) }) }]; assert.deepEqual(see(1), [0, true, false, false], 'the same crop again is a new planting'); node.pending = [{ op: w.op(a, 'farm', 20_000n, { crop: 0, mask: W.toMask([2]) }) }]; assert.deepEqual(see(2), [0, true, false, false]);
 });
 test('crops that get ripe while seeds are on their way: harvested too, and somebody hears their plots are empty', async t => {
   const w = market(), { chain, who: [a] } = w; chain.genesis = { ...chain.genesis, leanFrom: 1e9 }; const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fronk-late-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -2362,8 +2377,8 @@ test('the page’s door, borrowed names, and copies with an amount added', async
   node.ticket = { code: 'OLD', until: Date.now() - 1 }; assert.throws(() => node.enter({ code: 'OLD' }), /isn’t the code/);
   // Somebody claims the public name you gave a contact, or one that looks like it.
   for (const k of [a, b, imp]) { chain.balances.set(k.address, 50n * UNIT); chain.supply += 50n * UNIT; chain.nonces.set(k.address, 0); }
-  node.saveContact({ name: 'Hebrew', address: a.address }); const claim = (k, name) => { chain.apply(C.makeOp(k, { kind: 'name', name, amount: C.NAME_PRICE, nonce: chain.nonces.get(k.address) }, chain.id, C.FEE)); };
-  claim(imp, 'hebrew'); claim(b, 'Sally'); assert.equal(node.nameOf(a.address), 'Hebrew'); assert.match(node.nameOf(imp.address), /^hebrew \(.{4}….{4}\)$/); assert.equal(node.nameOf(b.address), 'Sally');
+  node.saveContact({ name: 'Homebrew', address: a.address }); const claim = (k, name) => { chain.apply(C.makeOp(k, { kind: 'name', name, amount: C.NAME_PRICE, nonce: chain.nonces.get(k.address) }, chain.id, C.FEE)); };
+  claim(imp, 'homebrew'); claim(b, 'Sally'); assert.equal(node.nameOf(a.address), 'Homebrew'); assert.match(node.nameOf(imp.address), /^homebrew \(.{4}….{4}\)$/); assert.equal(node.nameOf(b.address), 'Sally');
   // What's signed for a flag or a removed link names no amount, so a stranger could add one. That copy can't take the real one's place.
   const op = C.makeOp(a, { kind: 'unlink', amount: 0n, nonce: 0 }, chain.id, C.FEE); assert.equal(node.queue({ ...op, amount: 5n }), false); assert.equal(node.queue(op), true);
 });
@@ -2371,19 +2386,19 @@ test('the page’s door, borrowed names, and copies with an amount added', async
 test('tags, names as you type, and achievements', async t => {
   const node = new FronkNode({ dir: tmp(t), genesis: C.makeGenesis({ founder: newKey().address, startRound: 1, oreNetwork: 't', postNetwork: 't' }), ore: null, postRpc: 'http://127.0.0.1:1', log: () => {} }), { chain } = node, me = node.wallets[0], [a, b, c, d] = [0, 0, 0, 0].map(() => newKey());
   const claim = (k, name) => { chain.balances.set(k.address, 50n * UNIT); chain.supply += 50n * UNIT; chain.apply(C.makeOp(k, { kind: 'name', name, amount: C.NAME_PRICE, nonce: chain.nonces.get(k.address) ?? 0 }, chain.id, C.FEE)); };
-  claim(me, 'Boss'); claim(a, 'striders'); claim(b, 'striders2'); claim(c, 'Hebrew'); node.saveContact({ name: 'My buddy', address: d.address });
+  claim(me, 'Boss'); claim(a, 'striders'); claim(b, 'striders2'); claim(c, 'Homebrew'); node.saveContact({ name: 'My buddy', address: d.address });
   const names = (q, tag) => node.search(q, tag).map(x => x.fill);
   assert.deepEqual(names('stri'), ['striders', 'striders2']); assert.deepEqual(names('DERS'), ['striders', 'striders2']); assert.deepEqual(names('striders2'), ['striders2']); assert.deepEqual(names('budd'), ['My buddy']); assert.deepEqual(names('budd', true), [d.address], 'others don’t know your contacts’ names'); assert.deepEqual(names(''), []); assert.deepEqual(names('zzz'), []);
   assert.ok(names(a.address.slice(0, 6)).includes('striders'));
-  for (const x of ['stri', 'brew']) assert.throws(() => node.resolve(x), /Nobody is called .*Did you mean (striders or striders2|Hebrew)\?/, 'part of a name is never taken for the name');
+  for (const x of ['stri', 'brew']) assert.throws(() => node.resolve(x), /Nobody is called .*Did you mean (striders or striders2|Homebrew)\?/, 'part of a name is never taken for the name');
   for (const q of ['<b>', '\\', '(', '*'.repeat(99), '%00', '@']) assert.ok(Array.isArray(node.search(q)));
   const who = s => node.tags(s).map(x => [s.slice(x.at, x.at + x.size), x.address]);
-  assert.deepEqual(who('hi @striders, and @HEBREW! @stri @nobodyhere mail@striders @@striders @striders2x'), [['@striders', a.address], ['@HEBREW', c.address]]); assert.deepEqual(who(`@${d.address}.`), [[`@${d.address}`, d.address]]); assert.equal(node.tags('@striders '.repeat(9)).length, 5);
+  assert.deepEqual(who('hi @striders, and @HOMEBREW! @stri @nobodyhere mail@striders @@striders @striders2x'), [['@striders', a.address], ['@HOMEBREW', c.address]]); assert.deepEqual(who(`@${d.address}.`), [[`@${d.address}`, d.address]]); assert.equal(node.tags('@striders '.repeat(9)).length, 5);
   assert.equal(node.tags('@str1gops').length, 0, 'a lookalike spelling tags nobody');
   // The bell: a tag anywhere, a reply only once, and nothing from people who were muted.
   chain.forum.set('1', JSON.stringify([0, a.address, 1, 'hey @boss look'])); chain.forum.set('2', JSON.stringify([0, me.address, 1, 'mine'])); chain.postCount = 3;
   const say = (h, o) => node.journal.set(h, { h, t: 1, f: String(h), made: '0', miners: 1, ev: [], ops: [{ kind: 'post', from: a.address, amount: '1', ...o }] }); node.seen_.bell = 0;
-  say(1, { id: 1, parent: 0, text: 'hey @boss look' }); say(2, { id: 3, parent: 2, text: 'yes @Boss' }); say(3, { id: 4, parent: 1, text: 'hey @Hebrew' });
+  say(1, { id: 1, parent: 0, text: 'hey @boss look' }); say(2, { id: 3, parent: 2, text: 'yes @Boss' }); say(3, { id: 4, parent: 1, text: 'hey @Homebrew' });
   assert.deepEqual(node.notices(null).map(n => [n.kind, n.topic]), [['reply', 2], ['mention', 1]]); assert.equal(node.attention().bell, 2); assert.equal(node.notices(null, [a.address]).length, 0);
   // Achievements, without a word about the one nobody should know of.
   const got = x => node.badges(x.address).filter(y => y.got).map(y => y.name); assert.deepEqual(got(me), ['Known by name']); assert.deepEqual(got(d), []); assert.ok(!/HHC|hard hat/i.test(JSON.stringify(node.badges(a.address))));
@@ -3053,7 +3068,7 @@ test('the code itself: no secrets, no outside packages, and nothing on the page 
     const text = fs.readFileSync(f, 'utf8'), name = path.basename(f);
     assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|srcdoc|\son(click|error|load)=["']/, name);
     assert.doesNotMatch(text, /-----BEGIN|api[_-]?key\s*[:=]\s*['"]\w|sk-[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}/i, name);
-    if (name !== 'crypto.js') assert.doesNotMatch(text.replace(/^const (MOVED|SECOND|THIRD|FOURTH) = '[0-9a-f]{64}';/gm, ''), // (nor are those secrets: they're what the app's programs come to)
+    if (name !== 'crypto.js') assert.doesNotMatch(text.replace(/^(const (MOVED|SECOND|THIRD|FOURTH|FIFTH) =|  of:) '[0-9a-f]{64}'[;,]/gm, ''), // (nor are those secrets: they're what the app's programs come to)
       /['"][0-9a-f]{64}['"]/i, name); // that one lists points on the curve that nobody may use as an address
     if (f.endsWith('.js')) for (const [, from] of text.matchAll(/^import .*?from '([^']+)'/gm)) assert.match(from, /^(node:|\.\.?\/)/, name);
   }

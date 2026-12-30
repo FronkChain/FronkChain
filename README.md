@@ -269,8 +269,13 @@ the one that has used the wallet the longest carries on.
 ## Update notices
 
 `src/update.js`. The founder's wallet can publish a version, the block it's needed by and the zip's SHA-256.
-There are no words or links in it, nothing is downloaded, and it has no effect on the chain. Lockers repeat
+There are no words or links in it, nothing is downloaded by itself, and it has no effect on the chain. Lockers repeat
 the newest one every 150 to 190 blocks until 5,000 blocks after its deadline, so that newcomers see it.
+
+When somebody presses **Update now** (or types `update`), `src/updater.js` downloads the zip from this
+repository's releases, the only address it knows, and keeps it only if its SHA-256 is the one the founder
+signed. `fronk.js`, a small program that starts the node and watches over it, then swaps the files and starts
+the new version. If that one doesn't come up, the old files go back. The `data` folder is never touched.
 
 ## Fronk, the forum and the wall
 
@@ -305,7 +310,7 @@ blocks. The block that starts the second one pays out the pot, notes who fished 
 It starts at block 3,800 (`REFIGHT_FROM`) with the rules in `src/farm.js`. Until then, a block with any of these actions in it is ignored, because older versions can't read it.
 
 - **Days** end at 0:00 UTC: with the first block whose ORE round ended after that, by Solana's clock. The ledger counts them (`calendar`), and 30 make a season. If ORE stood still for several days, that is one end of a day. Before block 3,800 a day was 1,108 blocks. The first block of the new rules ends the last of those days, so its pot goes out then. Rent and level 6 rods still last 7 × 1,108 blocks, about a week.
-- **The farm.** A field has 25 plots, like ORE's board. Each round adds one water to the winning tile of every field, or two if miners put in more SOL than the round before. Rain is one running count per tile, so a plot only stores when it was planted, and rain costs the ledger the same for one farmer or ten thousand.
+- **The farm.** A field has 25 plots, like ORE's board. Each round adds one water to the winning tile of every field, or two if miners put in more SOL than in the ten rounds before, on average. Rain is one running count per tile, so a plot only stores when it was planted, and rain costs the ledger the same for one farmer or ten thousand.
 - **Luck is decided one round later.** Golden crops, burnt meals and blessings use the number of the round after the action, so nobody can wait for a good number and then act.
 - **Seeds**: 35% to the day's harvest pot, 15% to the season's, half destroyed. The daily pot goes to one farmer, and every point is a ticket. The season's goes to the best three: 50%, 30% and 20%. Rent is destroyed.
 - **The kitchen** takes a fish and three crops. One in five meals Fronk craves blesses the cook's team for 25 of its turns: two more tiles light up for each move. Blessings don't add up.

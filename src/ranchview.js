@@ -1,11 +1,13 @@
 // What the page shows of the Ranch. The rules are in ranch.js, and what counts is in the Fronkonomy app. `node` is a FronkNode.
 import { formatAmount, UNIT } from './chain.js';
 import { isAddress } from './crypto.js';
+import { holding } from './trophies.js';
+import { charmOf, drawer, goodDay } from './trips.js';
 import * as F from './farm.js';
 import { fishName, formatWeight, prizesOf, RARITY, SPECIES, SPOTS, tankOf, worst } from './fishing.js';
 import * as R from './ranch.js';
 
-export const RANCH_KINDS = ['egg', 'hatch', 'nourish', 'cuddle', 'drill', 'callit', 'race', 'fight', 'goodbye', 'bed', 'warmmeal', 'medicine', 'setfree'];
+export const RANCH_KINDS = ['egg', 'hatch', 'nourish', 'cuddle', 'drill', 'callit', 'race', 'fight', 'goodbye', 'bed', 'warmmeal', 'medicine', 'setfree', 'little'];
 export const FOODS = [...F.CROPS.map(c => c.name), ...SPOTS.map(s => `Fish from the ${s.name.replace(/^The /, '')}`)];
 const PRICES = { egg: R.EGG, hatch: R.HATCH, drill: R.DRILL, name: UNIT, entry: R.ENTRY }, whoIn = node => a => a && { address: a, name: node.nameOf(a), yours: !!node.mine(a) };
 const wallet = (node, address) => (isAddress(address) ? address : node.wallets[0].address), clock = chain => chain.height;
@@ -20,9 +22,10 @@ export function prepareRanch(plan, kind, from, { id, egg, food, trophy, stat, ha
   if (kind === 'egg') return { amount: R.EGG };
   if (kind === 'setfree') { if (!plan.fightPot) throw new Error('That opens with the next games update'); const e = plan.nests.get(from)?.eggs.find(x => x.no === n(egg)); if (!e) throw new Error('you don’t have that egg'); if (e.parent) throw new Error('A fronkling left that one to you'); return { egg: e.no, amount: 0n }; }
   if (kind === 'hatch') { const e = plan.nests.get(from)?.eggs.find(x => x.no === n(egg)); if (!e) throw new Error('you don’t have that egg'); return { egg: e.no, amount: e.parent ? R.HATCH : 0n }; }
-  if (kind === 'nourish') return { id: n(id), food: trophy ? 255 : n(food), trophy: n(trophy), amount: 0n };
+  if (kind === 'nourish') return { id: n(id), food: trophy ? 255 : n(food), trophy: Number(trophy) < 0 && Number.isInteger(Number(trophy)) ? Number(trophy) : n(trophy), amount: 0n };
   if (kind === 'drill') return { id: n(id), stat: n(stat), hard: !!hard, amount: R.DRILL };
   if (kind === 'callit') return { id: n(id), name: String(name ?? '').trim(), amount: UNIT };
+  if (kind === 'little') { const z = plan.fronklings.get(n(id)); if (!z) throw new Error('There is no such fronkling'); const d = R.ageOf(z, clock(plan)); if (d >= R.YOUNG) throw new Error('It’s big enough for the real races now'); if ((z.little ?? 0) >> d & 1) throw new Error('One race a day is plenty for a little one'); if (z.nap) throw new Error('It’s asleep'); if (z.sick) throw new Error('It’s ill'); return { id: z.id, amount: 0n }; }
   if (kind === 'race') return { id: n(id), amount: R.ENTRY };
   if (kind === 'fight') { if (!Array.isArray(moves) || moves.length !== R.TURNS || moves.some(m => ![0, 1, 2].includes(m))) throw new Error('A plan takes six moves'); return { id: n(id), plan: moves, amount: R.ENTRY }; }
   if (kind === 'bed') return { id: n(id), on: !!on, amount: 0n };
@@ -45,11 +48,17 @@ const wildLooks = x => ({ id: 0, name: `A wild ${R.BODIES[x.body].toLowerCase()}
 function card(node, chain, raw, me) {
   const now = clock(chain), z = R.asOf(raw, now), ends = R.lifeEnds(z), over = !z.gone && now >= ends;
   return {
-    ...small(z, now), owner: whoIn(node)(z.owner), mine: z.owner === me, bodyName: R.BODIES[z.body], kindName: R.KINDS[z.kind], age: R.ageOf(z, z.gone || Math.min(now, ends)), leaves: when(chain, ends), left: Math.max(0, ends - now) * R.BLOCK, over, gone: z.gone || null, egg: z.egg || null, parent: z.parent || null,
-    stats: R.STATS.map((name, i) => ({ name, n: z.stats[i], grade: z.grade[i], bonus: R.bonus(z, i), pace: Math.round(R.GROWTH[z.grade[i]] / R.GROWTH[2] * 100) - 100, costs: R.STATS[R.OPPOSITE[i]], foods: FOODS.filter((_, f) => R.FOOD[f][0].some(t => R.TRAITS[t][1] === i)) })), strength: R.rating(z), energy: z.energy, mood: z.mood, full: z.full, bond: z.bond, bonded: z.bond >= R.BOND, temper: z.temper, temperName: R.TEMPERS[z.temper],
+    ...small(z, now), cups: raw.cups ?? [], ...(z.charm && { charm: charmOf(z.charm) }), owner: whoIn(node)(z.owner), mine: z.owner === me, bodyName: R.BODIES[z.body], kindName: R.KINDS[z.kind], age: R.ageOf(z, z.gone || Math.min(now, ends)), leaves: when(chain, ends), left: Math.max(0, ends - now) * R.BLOCK, over, gone: z.gone || null, egg: z.egg || null, parent: z.parent || null,
+    stats: R.STATS.map((name, i) => ({ name, n: z.stats[i], grade: z.grade[i], bonus: R.bonus(z, i) + R.charmed(z, i), worn: R.charmed(z, i), pace: Math.round(R.GROWTH[z.grade[i]] / R.GROWTH[2] * 100) - 100, costs: R.STATS[R.OPPOSITE[i]], foods: FOODS.filter((_, f) => R.FOOD[f][0].some(t => R.TRAITS[t][1] === i)) })), strength: R.rating(z), energy: z.energy, mood: z.mood, full: z.full, bond: z.bond, bonded: z.bond >= R.BOND, temper: z.temper, temperName: R.TEMPERS[z.temper],
     like: FOODS[z.like], hate: FOODS[z.hate], strain: z.strain, record: { races: z.races, wins: z.wins, fights: z.fights, victories: z.victories, points: z.points }, traits: R.TRAITS.map(([name, stat], i) => ({ name, stat, n: z.traits[i], level: R.levelOf(z.traits[i]) })).filter(t => t.n),
     hungry: z.full < R.MEALS_FULL, playAt: z.pet ? when(chain, z.pet + R.PET_WAIT) : 0, squares: R.luckySquares(z), old: R.ageOf(z, now) >= R.YOUNG, nap: !!z.nap, warmAt: z.warm ? when(chain, z.warm + R.DAY) : 0, ill: z.sick && !z.gone && !over ? illCard(z, chain) : null,
   };
+}
+/** Little races, for those too young for the big ones: one on each of their first three days. */
+function littleCard(node, chain, z, me, busy) {
+  if (!node.newest || z.gone) return null; const now = clock(chain), d = R.ageOf(z, now), last = [2, 1, 0].map(i => z.id * 4 + i).find(no => chain.littles.has(no)); if (d >= R.YOUNG && (last === undefined || d > R.YOUNG)) return null;
+  const run = last === undefined ? null : (l => { const order = [...l].sort((a, b) => sum(a) - sum(b)), i = l.findIndex(x => x.id === z.id); return { no: last, place: order.indexOf(l[i]) + 1, of: l.length }; })(chain.littles.get(last).heats[0]);
+  return { open: d < R.YOUNG, ran: !!((z.little ?? 0) >> d & 1), on: busy, next: d + 1 < R.YOUNG ? when(chain, z.born + (d + 1) * R.DAY) : null, run };
 }
 const eggCard = (node, chain, e, me) => ({ no: e.no, parent: e.parent ? card(node, chain, chain.fronklings.get(e.parent), me) : null });
 const fresh = (plan, chain) => { const s = JSON.stringify; return z => s(chain.fronklings.get(z.id)) !== s(z); };
@@ -80,20 +89,21 @@ function lately(node, id) {
 export function ranchView(node, address) {
   const { world: chain } = node, me = wallet(node, address), who = whoIn(node); if (!chain.ranch) return { none: true, ...(!chain.bare && Number.isFinite(chain.appsFrom) && { opens: chain.appsFrom, left: Math.max(1, chain.appsFrom - chain.height) }) };
   const { chain: plan, ready } = node.outlook(), g = plan.ranch ? plan : chain, now = clock(chain), nest = g.nests.get(me) ?? { herd: [0, 0, 0], eggs: [], points: 0 }, was = chain.nests.get(me), doing = ready.filter(o => o.from === me && RANCH_KINDS.includes(o.kind)), h = g.ranch, changed = fresh(g, chain), store = F.store(g, me);
-  const food = [...F.CROPS.flatMap((c, i) => [[i, store.crops[i], c.name, i, false], [10 + i, store.golden[i], F.cropName(F.GOLD + i), i, true]]), ...[...store.fish].map(([k, n]) => [20 + k, n, SPECIES[k].name, 8 + SPECIES[k].spot, false])].filter(x => x[1]);
+  const food = [...F.CROPS.flatMap((c, i) => [[i, store.crops[i], c.name, i, false], [10 + i, store.golden[i], F.cropName(F.GOLD + i), i, true]]), ...[...store.fish].filter(([k]) => F.pantryFish(k)).map(([k, n]) => [20 + k, n, SPECIES[k].name, 8 + SPECIES[k].spot, false])].filter(x => x[1]);
   const gives = (f, times, fish = -1) => ({ brings: R.FOOD[f][0].length > 3 ? ['a bit of everything'] : R.FOOD[f][0].map(t => R.TRAITS[t][0]), adds: (node.newRules ? R.addsOf(f, fish) : R.FOOD[f][1]).map(n => n * (times > 1 ? node.newRules ? R.RICH : 3 : 1)).map((n, i) => n && `${n > 0 ? '+' : ''}${n} ${R.STATS[i].toLowerCase()}`).filter(Boolean).slice(0, 3) });
   const entrants = l => l.map(x => { const z = g.fronklings.get(x.id); return z && { ...small(R.asOf(z, now), now), owner: who(z.owner), strength: x.strength, mine: z.owner === me }; }).filter(Boolean).sort((a, b) => b.strength - a.strength);
   const jobs = g.ranch.jobs ?? [];
   return {
     you: me, now, fee: formatAmount(chain.fee), price: Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, formatAmount(v)])), most: R.HERD, room: R.NEST, free: !!chain.fightPot, blockSecs: R.BLOCK,
-    herd: nest.herd.filter(Boolean).map(id => { const z = g.fronklings.get(id); return z ? { ...card(node, g, z, me), coming: changed(z), won: lately(node, id), past: history(node, id), drills: jobs.filter(j => j.drill === id).map(j => ({ stat: j.stat, squares: j.squares })) } : { id, hatching: true }; }),
+    herd: nest.herd.filter(Boolean).map(id => { const z = g.fronklings.get(id); return z ? { ...card(node, g, z, me), coming: changed(z), won: lately(node, id), past: history(node, id), little: littleCard(node, g, z, me, jobs.some(j => j.little === id)), drills: jobs.filter(j => j.drill === id).map(j => ({ stat: j.stat, squares: j.squares })) } : { id, hatching: true }; }),
     eggs: nest.eggs.map(e => ({ ...eggCard(node, g, e, me), coming: !was?.eggs.some(x => x.no === e.no) })),
     food: food.map(([code, have, name, f, golden]) => ({ code, have, name, food: f, golden, ...(code >= 20 && { species: code - 20 }), ...(code < 20 && { crop: code >= 10 ? code : code }), ...gives(f, golden ? 4 : 1, code >= 20 ? code - 20 : -1) })),
     // Trophies of one kind are one entry, like everything else it eats. The smallest one goes first, and shiny ones stay apart.
-    tank: [...tankOf(g, me).sort((x, y) => worst(x, y)).reduce((m, x) => { const k = `${x.species} ${!!x.shiny}`; if (m.has(k)) m.get(k).have++; else { const f = SPECIES[x.species].spot < 0 || SPECIES[x.species].spot === undefined ? 7 : 8 + SPECIES[x.species].spot; m.set(k, { id: x.id, have: 1, species: x.species, name: fishName(x), rarityName: RARITY[SPECIES[x.species].rarity], size: formatWeight(x.weight), ...(x.shiny && { shiny: x.shiny }), food: f, ...gives(f, 4, x.species) }); } return m; }, new Map()).values()],
+    tank: [...holding(g, me).sort((x, y) => worst(x, y)).reduce((m, x) => { const k = `${x.species} ${!!x.shiny}`; if (m.has(k)) m.get(k).have += x.many ?? 1; else { const f = SPECIES[x.species].spot < 0 || SPECIES[x.species].spot === undefined ? 7 : 8 + SPECIES[x.species].spot; m.set(k, { id: x.id, have: x.many ?? 1, species: x.species, name: fishName(x), rarityName: RARITY[SPECIES[x.species].rarity], size: x.weight ? formatWeight(x.weight) : null, ...(x.shiny && { shiny: x.shiny }), food: f, ...gives(f, 4, x.species) }); } return m; }, new Map()).values()],
     day: R.DAY * R.BLOCK, names: F.CROPS.slice(0, 4).map(c => c.name), pan: { fish: food.filter(x => x[0] >= 20).map(([code, have, name, f]) => ({ species: code - 20, have, name, spot: f - 8 })), crops: food.filter(x => x[0] < 20).map(([code, have, name]) => ({ code, have, name })) },
+    drawer: drawer(g, me), moon: goodDay(chain)?.key === 'moon', charming: ready.filter(o => o.from === me && ['charm', 'combine'].includes(o.kind)).map(o => o.id ?? null),
     busy: doing.map(o => ({ kind: o.kind, id: o.id ?? null, egg: o.egg ?? null })),
-    newer: node.newRules, race: { no: h.race, left: left(chain, chain.ranch.raceAt), theme: h.race % 4, stretch: R.STRETCH[h.race % 4], needs: R.STATS[R.NEEDS[h.race % 4]], next: [1, 2, 3].map(i => R.STRETCH[(h.race + i) % 4]), in: entrants(h.inRace), room: R.FIELD },
+    newer: node.newRules, little: node.newest, race: { no: h.race, left: left(chain, chain.ranch.raceAt), theme: h.race % 4, stretch: R.STRETCH[h.race % 4], needs: R.STATS[R.NEEDS[h.race % 4]], next: [1, 2, 3].map(i => R.STRETCH[(h.race + i) % 4]), in: entrants(h.inRace), room: R.FIELD },
     arena: { no: h.bout, left: left(chain, chain.ranch.boutAt), in: entrants(h.inArena), plan: h.inArena.filter(x => nest.herd.includes(x.id)).map(x => Array.from({ length: R.TURNS }, (_, i) => Math.floor(x.plan / 3 ** i) % 3))[0] ?? null, room: R.FIELD },
     season: { no: chain.calendar?.season ?? 1, pot: formatAmount(chain.cupPot), points: chain.nests.get(me)?.points ?? 0, prizes: prizesOf(chain).map(x => formatAmount(chain.cupPot * x / 100n)), best: chain.ranch.best.map(([a, n]) => ({ ...who(a), points: n })) },
     races: [...chain.races].sort((a, b) => b[0] - a[0]).slice(0, 8).map(([no, r]) => ({ no, course: r.course, runners: r.heats.flat().filter(x => x.id).length, mine: r.heats.flat().some(x => x.id && chain.fronklings.get(x.id)?.owner === me), yours: r.heats.flatMap(l => [...l].sort((a, b) => sum(a) - sum(b)).map((x, i) => x.id && chain.fronklings.get(x.id)?.owner === me && { name: R.nameOf(chain.fronklings.get(x.id)), place: i + 1, of: l.length }).filter(Boolean)), first: r.heats.map(l => { const w = best(l); return w.id ? { name: R.nameOf(chain.fronklings.get(w.id)), id: w.id } : { name: 'a wild one' }; }) })),
@@ -113,11 +123,11 @@ export function fronklingView(node, id, address) {
 function odds(z) { return { body: z.body > 4 ? 5 : 84, kind: 76, shiny: z.shiny ? 25 : 0, better: z.stats.map(s => (s >= 700 ? 45 : s >= 400 ? 30 : 12)), start: z.stats.map(s => 30 + Math.trunc(s / 10)) }; }
 
 /** A race or a night at the arena, to watch again. */
-export function raceView(node, no) {
-  const { world: chain } = node, r = chain.races.get(Number(no)), now = clock(chain); if (!r) throw new Error('That race is no longer kept');
-  return { no: Number(no), course: r.course.map(c => R.STRETCH[c]), heats: r.heats.map(l => { const order = [...l].sort((a, b) => sum(a) - sum(b)); return l.map(x => ({ ...runner(node, chain, x, now), times: x.times, fell: x.fell, total: sum(x), place: order.indexOf(x) + 1 })); }) };
+export function raceView(node, no, little) {
+  const { world: chain } = node, r = (little ? chain.littles : chain.races).get(Number(no)), now = clock(chain); if (!r) throw new Error('That race is no longer kept');
+  return { no: Number(no), course: r.course.map(c => R.STRETCH[c]), heats: r.heats.map(l => { const order = [...l].sort((a, b) => sum(a) - sum(b)); return l.map(x => ({ ...runner(node, chain, x, now, little), times: x.times, fell: x.fell, total: sum(x), place: order.indexOf(x) + 1 })); }) };
 }
-const runner = (node, chain, x, now) => { if (x.wild) return wildLooks(x); const z = chain.fronklings.get(x.id); return { ...small(R.asOf(z, now), now), owner: whoIn(node)(z.owner), mine: !!node.mine(z.owner) }; };
+const runner = (node, chain, x, now, little) => { if (x.wild) return { ...wildLooks(x), ...(little && { stage: 0 }) }; const z = chain.fronklings.get(x.id); return { ...small(R.asOf(z, now), now), owner: whoIn(node)(z.owner), mine: !!node.mine(z.owner) }; };
 export function boutView(node, no) {
   const { world: chain } = node, l = chain.bouts.get(Number(no)), now = clock(chain); if (!l) throw new Error('Those fights are no longer kept');
   return { no: Number(no), bouts: l.map(b => ({ a: runner(node, chain, b.a, now), b: runner(node, chain, b.b, now), H: b.H, winner: b.winner, turns: b.turns })) };
@@ -131,7 +141,9 @@ export function ranchNotices(chain, x, own, add, who) {
   if (x.type === 'grown') add('grown', { to, id: x.id, name, what: R.TEMPERS[x.temper].toLowerCase(), stat: R.STATS[x.stat].toLowerCase() });
   if (x.type === 'ill') add('ill', { to, id: x.id, name, what: R.ILLS[x.ill][0].replace(/^./, c => c.toLowerCase()) }); if (x.type === 'medicine' && x.how) add('well', { to, id: x.id, name, itself: x.how === 2 });
   if (x.type === 'raced') add('raced', { to, id: x.id, name, race: x.race, place: x.place, of: x.of, amount: formatAmount(x.amount) });
+  if (x.type === 'littlerun') add('littlerun', { to, id: x.id, name, race: x.race, place: x.place, of: x.of });
   if (x.type === 'fought') add('fought', { to, id: x.id, name, bout: x.bout, won: x.won, foe: x.foe ? called(chain, x.foe) : 'a wild one', amount: formatAmount(x.amount) });
+  if (x.type === 'crowned') add('crowned', { to, id: x.id, name, place: x.place, no: x.no });
   if (x.type === 'cup') add('cup', { to, amount: formatAmount(x.amount), place: x.place, no: x.no });
 }
 /** Pop-ups for what just came of your own actions. */
@@ -145,6 +157,7 @@ export function ranchResults(chain, x, own, who, many, height) {
   if (!own(x.address)) return []; const by = many ? who(x.address) : null, name = x.id && called(chain, x.id), looks = x.id && face(chain, x.id);
   if (x.type === 'drill') return [{ kind: 'drill', height, by, id: x.id, name, looks, stat: R.STATS[x.stat], gain: x.gain, lucky: !!x.lucky, hard: !!x.hard }];
   if (x.type === 'raced') return [{ kind: 'ran', height, by, id: x.id, name, looks, race: x.race, place: x.place, of: x.of, amount: formatAmount(x.amount) }];
+  if (x.type === 'littlerun') return [{ kind: 'ran', height, by, id: x.id, name, looks, race: x.race, little: true }];
   if (x.type === 'medicine' && x.how < 2) return [{ kind: 'cure', height, by, id: x.id, name, looks, ok: x.how === 1 }];
   if (x.type === 'glows') return [{ kind: 'glows', height, by, id: x.id, name, looks }];
   return [];
@@ -158,7 +171,7 @@ export function ranchNews(chain, ev, who) {
 /** For profiles. */
 export function ranchCard(chain, address) {
   const nest = chain.nests?.get(address), all = [...chain.fronklings?.values() ?? []].filter(z => z.owner === address); if (!all.length) return null; const now = clock(chain);
-  return { herd: (nest?.herd ?? []).filter(Boolean).map(id => chain.fronklings.get(id)).filter(Boolean).map(z => ({ ...small(R.asOf(z, now), now), strength: R.rating(z) })), raised: all.length, wins: all.reduce((n, z) => n + z.wins, 0), victories: all.reduce((n, z) => n + z.victories, 0), points: nest?.points ?? 0 };
+  return { herd: (nest?.herd ?? []).filter(Boolean).map(id => chain.fronklings.get(id)).filter(Boolean).map(z => ({ ...small(R.asOf(z, now), now), strength: R.rating(z) })), raised: all.length, wins: all.reduce((n, z) => n + z.wins, 0), victories: all.reduce((n, z) => n + z.victories, 0), points: nest?.points ?? 0, place: nest?.points ? [...chain.nests.values()].filter(x => x.points > nest.points).length + 1 : null };
 }
 /** What needs somebody: 'red' if one is about to go hungry or its days are over. */
 /** What wants attention on somebody's ranch. Whoever is training, or has something on order that isn't in a block yet, isn't bored. */

@@ -5,6 +5,114 @@ Newest first. "Everyone must update" means the chain's rules change: a computer
 still on an older version will end up with different balances from everyone else.
 
 
+0.17.2  -  30 December 2026  -  Optional
+----------------------------------------
+
+  The chain's rules don't change, so nobody has to hurry. A new version of the
+  games follows about a day after this one. The Farm, Fishing, the Ranch, the
+  Market and Fronk's page are only right in 0.17.2 from then on. The pages switch
+  by themselves.
+
+  - The orange dots now lead all the way. The Market says in words what happened
+    since you last looked, opens the right tab, and marks the thing itself. The
+    Farm opens on the field with ripe crops, and the Ranch on the fronkling that
+    wants something.
+  - The compost heap has a Max button instead of All: just enough to ripen the
+    thirstiest plot of that field. It also says when you'd waste some.
+  - Seasons: next to everybody's points is the FRONK their place would win now.
+  - Neighbors: you meet six other farmers a day, and all of them have something
+    you can water. To water a friend's farm, open their profile.
+  - Farm: five tabs instead of eight. The town and your neighbors share one, and
+    the decorations are in your barn. Your harvests are under Activity in your
+    wallet.
+  - Fishing: your collection shows how many of each fish you have right now, also
+    when it's none.
+  - Ranch: take a picture of a fronkling on its page, and save it to share. It's
+    drawn on your own computer.
+  - Ranch: an egg left behind by a shiny fronkling says that it has a one in four
+    chance of being shiny too.
+  - Fronk has a home. You see him in his room, with the day's weather outside the
+    window, the hat of the day on his head and the pups before him on the wall.
+    His kitchen is right next to it, and everything else is behind tabs.
+  - Fronk: cooking comes first now. Buying him a meal is a small line in his
+    kitchen.
+  - Battle: while Fronk's blessing lasts, it's shown above the monsters.
+  - Battle: the day's pot has a tab of its own, with who has how many tickets.
+  - The leaderboard no longer says "online" in red when a node only missed its
+    last checkpoint.
+  - Fishing: with the full history, My catches shows every cast you ever made.
+    Before, it was empty for anybody who hadn't fished for more than a day. The
+    collection fills in your biggest ones from back then too.
+  - Market: Sold lately covers three days instead of one and a half.
+  - Fronk's tail has an outline now, and his alpaca socks look like socks.
+  - The Hats tab on somebody else's profile opens again, and an icon and a hat
+    next to a name no longer end up on top of each other there.
+  - Profiles: Activities has a card for each game now, with a bar that shows how
+    far it is to the next level, and says which points belong to which game.
+  - Farm: while compost is on its way, a plant says how much water it will have,
+    and no longer that it's being planted.
+  - Farm: next to the compost list it says that shiny fish aren't in it. They
+    can't be composted, and never could be.
+  - Fishing: a shiny fish or another very special one makes the dot red, and says
+    so in the menu. You're also told about a shiny one when you only want to hear
+    about legendary fish.
+  - Activity: when somebody waters your farm or accepts your offer, it says who
+    did it. Before, it read as if you had done it yourself.
+  - With more than one wallet, a page you opened or reloaded could show your
+    first wallet's things while another one was selected. Not any more.
+  - Phones: long rows in the season table no longer push the page wider than the
+    screen.
+  - News: the Ranch has the same picture there as in the menu.
+  - From this version on, a new version needs one click: press Update now in the
+    notice, and it's downloaded from GitHub, checked, and started. If the new one
+    doesn't start, the old one comes back by itself. Your wallets aren't touched.
+    In the terminal it's the command update. It works on Windows, Mac, Linux and
+    Android. You can still do it by hand, and this version you still have to.
+
+  With the next games update, about a day after it's published
+  - Fronk goes on trips. Everybody packs his bag together, with rare fish or
+    better and golden crops. When it's full he leaves for a day. He doesn't get
+    hungry on the way, and nobody knows where he is until his postcard comes
+    halfway. ORE picks the place, one of six, and each one brings a good day to
+    one of the games. Afterwards he spends a day at home. How big the next bag is
+    depends on how fast this one filled up.
+  - Everybody who packed gets keepsakes: one for every 50 points, and a chance of
+    one more. A fronkling can wear one, and is 4% better at one thing. Three of a
+    kind join into a better one: 7%, then 9%, then 10%. They can be sold on the
+    market.
+  - All of his postcards hang in his room and are kept in his album.
+  - Levels: farming, cooking and fishing share a new curve that gets steeper all
+    the way. Everybody's level is worked out again from everything they ever did,
+    so the number will be lower than before. Half of the way to 99 is level 83.
+  - Fishing has levels now, from all the points you ever caught. The better rods
+    take fishing level 10, 20, 30, 40 and 50. Nobody loses a rod they have.
+  - Farm: it pours when miners put in more SOL than in the ten rounds before, on
+    average, instead of more than in the last one. So there are wet spells and dry
+    ones, and the farm shows how much SOL it takes to pour next.
+  - Trophies: room for 100 instead of 50. The biggest of each kind is on display,
+    with its weight and who caught it. The others are counted, like your crops,
+    and you can still compost, cook, feed, give away or sell them.
+  - Compost and the heap make crops ripe as fast as before, but only a tenth of
+    that water is experience. Use them as often as you like.
+  - Market: the trophies on display are yours for good, so they can't be sold or
+    given away. (There is one exception, for the very luckiest.) All your other
+    fish and your golden crops can be sold in any number at once, and a buyer
+    takes one, a few or all of them.
+  - Ranch: until it's three days old, a fronkling can run one little race a day
+    against others of its age. There is no FRONK to win. It's a way to
+    see how races work.
+  - Ranch: when a season ends, everybody who wins something also gets a cup for the
+    fronkling that brought in the most points. It keeps it for good, on its page
+    and on its picture.
+  - Town: a goal has no deadline any more. The first one is 50,000 points. A day
+    after it's reached the next one starts, and its size depends on how long this
+    one took, so that it's always about a week's work for everybody together. If
+    nobody can finish it, it shrinks after two weeks. The rain at the three marks
+    is twice as much, and half of what you give comes back as points.
+  - Neighbors: you water as many of their fields as you have growing yourself.
+    Before, wallets without a farm could water one farm for nothing.
+
+
 0.17.1  -  30 December 2026  -  Optional
 ----------------------------------------
 

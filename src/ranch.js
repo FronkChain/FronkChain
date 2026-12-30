@@ -51,7 +51,7 @@ export const stageOf = (z, now) => { const d = ageOf(z, now); return d >= GROWN 
 export function pass(z, now) {
   const from = z.seen - z.born, to = Math.max(from, now - z.born), dt = to - from, empty = Math.max(0, dt - div(z.full * DAY, 1000)), went = (a, rate) => div(to * rate, DAY) - div(a * rate, DAY); // so nothing gets lost however often somebody looks
   // In bed it recovers half as fast again.
-  z.energy = Math.min(1000, z.energy + went(from, z.nap ? 1500 : 1000)); z.full = Math.max(0, z.full - went(from, 1000));
+  z.energy = Math.min(1000, z.energy + went(from, z.nap ? 1500 : 1000) + (z.rest ? div(Math.max(0, Math.min(now, z.rest[1]) - Math.max(z.seen, z.rest[0])) * (z.nap ? 1500 : 1000), DAY) : 0)); z.full = Math.max(0, z.full - went(from, 1000));
   // It gets bored slowly, and sad quickly when it's hungry.
   const mood = z.mood - went(from, 220) - went(to - empty, 300); z.mood = Math.max(0, mood); z.bond = Math.max(0, z.bond - went(to - empty, 40)); z.seen = now;
   // A whole day without anything in its belly, or three days of being miserable, and it falls ill. Never out of bad luck alone.
@@ -114,7 +114,9 @@ export function finishDrill(z, { stat, hard, mood, slip, n, worn, ill }, lucky, 
 // ---------------------------------------------------------------- how good it is on the day
 export const bonus = (z, stat) => Math.min(30, TRAITS.reduce((n, [, s], i) => n + (s === stat ? levelOf(z.traits[i]) * 6 : 0), 0));
 /** A number with what its food brought out. */
-export const able = (z, stat) => div(z.stats[stat] * (100 + bonus(z, stat)), 100);
+/** What its keepsake is good for: 4, 7, 9 or 10% in one of the six, by the place it comes from (src/trips.js). */
+export const ADDS = [4, 7, 9, 10], CHARM_FOR = [1, 4, 5, 0, 2, 3], charmed = (z, stat) => (z.charm && CHARM_FOR[(z.charm - 1) % 6] === stat ? ADDS[div(z.charm - 1, 6)] : 0);
+export const able = (z, stat) => div(z.stats[stat] * (100 + bonus(z, stat) + charmed(z, stat)), 100);
 /** The same, with how rested and happy it is. */
 export const form = (z, stat) => div(able(z, stat) * (70 + div(z.energy, 50) + div(z.mood, 100)), 100);
 /** For putting even ones against each other. */

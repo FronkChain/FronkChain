@@ -397,11 +397,11 @@ const lookups = {
     }
     return { rows, more: rows.length === n };
   },
-  past({ address, before = Infinity, n, suite = 0 }) {
+  past({ address, before = Infinity, n, suite = 0, only = null }) {
     const rows = []; let more = null, at = before ?? Infinity;
     for (const s of counted().reverse()) {
       if (s.from >= at) continue;
-      const got = shelves.get(s.name).past(address, Math.min(at, endOf(s) + 1), n - rows.length, b => shownBlock(b, suite));
+      const got = shelves.get(s.name).past(address, Math.min(at, endOf(s) + 1), n - rows.length, b => shownBlock(b, suite), only);
       rows.push(...got.rows); at = Math.min(at, s.from + 1);
       if (got.more) { more = got.more; break; }
       if (rows.length >= n) { more = at; break; }

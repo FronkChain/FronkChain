@@ -3,6 +3,7 @@ import { caller, drop, fail, FRONK, height, i32At, keep, name, named, number, pa
 import { costs } from "./bank";
 import { int, keepPerson, person, same, sameAt } from "./people";
 import { s32, s8, say, sBytes, sWho } from "./say";
+import { away } from "./trip";
 
 const WEEK = 7754, FULL = 55400, MEAL = FULL / 10, SOCK_MEALS = 10;
 /** After these: who fed him last (32), who named him (32), his name (20), and his three best friends (36 each: who, and how many meals). */
@@ -14,7 +15,7 @@ export function savePup(): void { if (page) keep(AT, page!); }
 export const petNo = (): i32 => pup().n;
 /** `cooked`: a meal from the kitchen may be a bit more than he has room for. */
 export function canEat(n: i32, who: StaticArray<u8>, cooked: bool): void {
-  const p = pup(); if (n != p.n) fail("that was for an earlier pup"); if (sameAt(page!, LAST, who)) fail("you fed him last, so it's somebody else's turn");
+  const p = pup(); if (n != p.n) fail("that was for an earlier pup"); if (away()) fail("he's away on a trip"); if (sameAt(page!, LAST, who)) fail("you fed him last, so it's somebody else's turn");
   if (p.food > (cooked ? FULL * 9 / 10 : FULL - MEAL)) fail("he's too full to eat right now");
 }
 export function eating(who: StaticArray<u8>): void { pup(); put(page!, LAST, who); }
@@ -34,10 +35,13 @@ export function christen(x: StaticArray<u8>): void {
   const called = part(x, 5, x.length - 5), whose = named(called, owner); if (whose < 0) fail("he can't be called that"); if (whose == 1 && !same(owner, who)) fail("that is somebody's public name");
   p.letters = called.length; put(page!, NAME, called); put(page!, NAMER, who);
 }
+/** What a photo of him shows, besides his hat: which pup 4, whether he has his socks on 1, and his name, how long 1 and 20. */
+export function likeness(): StaticArray<u8> { const p = pup(), b = new StaticArray<u8>(26); put32(b, 0, p.n); b[4] = u8(height() - p.born >= WEEK); b[5] = u8(p.letters); put(b, 6, part(page!, NAME, 20)); return b; }
 /** What happens to him in a block. */
 export function live(): void {
   const p = pup(), age = height() - p.born; if (height() == p.seen) return;
   if (age >= WEEK && p.fans) { const n = min(p.fans, 40); for (let i = 0; i < n; i++) { const key = number(109, --p.fans); giveSocks(read(key, 32)); drop(key); } }
+  if (away()) { p.seen = height(); return; }                          // somebody is feeding him wherever he is
   p.food -= (100 + 10 * (age / WEEK)) * (height() - p.seen); p.seen = height();
   if (p.food > 0) return;
   const g = new StaticArray<u8>(144); put32(g, 0, p.born); put32(g, 4, height()); put32(g, 8, p.meals); put32(g, 12, p.letters); put(g, 16, part(page!, NAME, 20)); put(g, 36, part(page!, TOP3, 108)); keep(number(103, p.n), g); if (p.n > 100) drop(number(103, p.n - 100));

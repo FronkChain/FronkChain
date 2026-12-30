@@ -113,7 +113,7 @@ export const readHat = v => { const [look, owner, price, block, first] = v.split
 const keepHat = (chain, no, h) => chain.wardrobe.set(String(no), [h.look, h.owner ?? '', h.price, h.block, h.first].join('|'));
 
 // ---------------------------------------------------------------- the market
-export const GOODS = ['fish', 'golden crop', 'hat', 'egg'], MARKET_FEE = 5n, LEAST_PRICE = UNIT / 100n, MOST_PRICE = 10_000_000n * UNIT, STALLS = 20;
+export const GOODS = ['fish', 'golden crop', 'hat', 'egg', 'batch'], MARKET_FEE = 5n, LEAST_PRICE = UNIT / 100n, MOST_PRICE = 10_000_000n * UNIT, STALLS = 20;
 export const cut = price => price * MARKET_FEE / 100n;
 /** number -> "kind of goods|the goods|price|seller|block". Goods are out of the seller's hands as long as they're here. */
 export const readStall = v => { const [what, item, price, seller, block] = v.split('|'); return { what: Number(what), item, price: BigInt(price), seller, block: Number(block) }; };

@@ -119,8 +119,8 @@ export class Shelf {
     for (let i = this.find(Math.min(height, this.about.height), all); i >= 0 && out.length < n; i--) for (const b of [...this.view(all[i])].reverse()) if (b.height <= height && out.length < n) out.push(b);
     return out;
   }
-  /** What somebody did or was sent, newest first, from before block `before`. */
-  past(address, before, n, shown = b => b) {
+  /** What somebody did or was sent, newest first, from before block `before`. Or `only` one kind of event, such as their casts. */
+  past(address, before, n, shown = b => b, only = null) {
     const me = this.numbers.get(address), rows = [], { all } = this;
     if (me === undefined) return { rows, more: null };
     for (let i = all.length - 1; i >= 0; i--) {
@@ -130,7 +130,7 @@ export class Shelf {
       if (!v.tail && !JSON.parse(zlib.brotliDecompressSync(this.read(v, 0, v.a)).toString()).some(d => (sum += d) === me)) continue;
       for (const b of [...this.view(v)].reverse().map(b => (b.height >= before ? b : shown(b)))) {
         if (b.height >= before) continue;
-        const own = [...b.ops.filter(op => op.from === address || op.to === address).map(op => ({ op })), ...(b.events ?? []).filter(e => e.address === address && e.amount !== undefined).map(e => ({ event: e }))];
+        const own = only ? (b.events ?? []).filter(e => e.type === only && e.address === address).map(e => ({ event: e })) : [...b.ops.filter(op => op.from === address || op.to === address).map(op => ({ op })), ...(b.events ?? []).filter(e => e.address === address && e.amount !== undefined).map(e => ({ event: e }))];
         for (const x of own.reverse()) rows.push({ height: b.height, time: b.time, ...x });
         if (rows.length >= n) return { rows, more: b.height };
       }

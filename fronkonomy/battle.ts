@@ -5,6 +5,7 @@ import { caller, drop, FRONK, height, i32At, i64At, keep, lode, more, fail, name
 import { costs, DAILY, FIGHTS, fill, GROWERS, HARVEST, payFrom, pot, SEASONAL } from "./bank";
 import { add, farming, keepStore, SEED_AT, store } from "./farm";
 import { angler, BAIT, baits, keepAngler, MOST_BAIT, setBait } from "./fishing";
+import { CITY, good } from "./trip";
 import { luck, NOBODY } from "./luck";
 import { byte, int, same } from "./people";
 import { s32, s64, s8, say, sWho } from "./say";
@@ -236,7 +237,7 @@ function drawOne(side: i32): void {
 // The day's pot: 30% of every move, and each move is a ticket. "*" says how many there are, since when there's been a pot, and who won the last
 // one, how much, out of how many, and when. "*" with a number is who holds that ticket. The next day writes over them.
 const POT = name(42), POT_SIZE = 60;
-function ticket(who: StaticArray<u8>): void { const p = read(POT, POT_SIZE), n = i32At(p, 0); keep(number(42, n), who); put32(p, 0, n + 1); keep(POT, p); fill(FIGHTS, FRONK * 30 / 100); }
+function ticket(who: StaticArray<u8>): void { const p = read(POT, POT_SIZE), n = i32At(p, 0), many = good() == CITY ? 2 : 1; for (let i = 0; i < many; i++) keep(number(42, n + i), who); put32(p, 0, n + many); keep(POT, p); fill(FIGHTS, FRONK * 30 / 100); }
 /** At midnight. Without any tickets it waits for the next day. */
 export function battleDayOver(): void {
   const p = read(POT, POT_SIZE), n = i32At(p, 0); if (!n || pot(FIGHTS) <= 0) return;

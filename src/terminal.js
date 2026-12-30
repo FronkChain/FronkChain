@@ -16,6 +16,8 @@ const plural = (n, w, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
 const orders = b => `${plural(b.ops, 'transaction')}${b.casts ? `, ${plural(b.casts, 'cast')}` : ''}`;
 const placed = n => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] ?? `${n}th`;
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** A trophy by its number, or by its name one of those that are only counted. */
+const heldFish = (f, what) => f.tank?.find(x => String(x.id) === what) ?? (s => s && { id: -1 - s.id, name: s.name })(f.species?.find(x => x.more && slug(x.name) === slug(what))) ?? f.tank?.find(x => slug(x.name) === slug(what));
 const num = s => Number(String(s).replaceAll(',', ''));
 const person = p => (p ? p.name ?? short(p.address) : 'nobody');
 const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -69,6 +71,7 @@ const HELP = {
     unlock: ['unlock <amount>', 'Unlock it again. Takes about a day'],
     autolock: ['autolock [on | off] [amount]', 'Lock what you earn by itself', 'Only what a wallet earns from blocks and checkpoints. The rest of its FRONK is never touched.\nautolock on      locks each time you have earned 1 FRONK\nautolock on 25   waits until it is 25\nautolock off     leaves new rewards free to spend\nIt keeps 0.1 FRONK of the rewards free for fees.'],
     claim: ['claim', 'Claim what a wallet on this computer mined', 'For a wallet such as Phantom, use the page: Wallet, Link mining.'],
+    update: ['update', 'Install the newest version', 'It’s downloaded from FronkChain’s GitHub page, checked against what the founder signed, and started. Your wallets stay.'],
     backup: ['backup [where]', 'Save all your wallets in one file, locked with a password', 'Where can be a folder or a file name. Without it, the file goes in your home folder.\nOn Android, try: backup ~/storage/downloads\nIf you forget the password, nobody can open the file.'],
     restore: ['restore <file>', 'Add the wallets from a backup', 'Turn FronkChain off on the old device first. A restored wallet can send right away,\nand starts signing after about 45 minutes, once no other device uses it.'],
     history: ['history [full | light | save | load] [file]', 'Keep every block since block 1, or only the newest', 'history          how far it is\nhistory full     collect and keep everything, in the background\nhistory light    keep the last 200 blocks, and delete the rest\nhistory save     put it all in one file, which you can give to anybody\nhistory load     read such a file. Every block in it is checked'],
@@ -77,6 +80,7 @@ const HELP = {
   'Join in': {
     fronk: ['fronk', 'How the pup is doing'],
     feed: ['feed', 'Feed him for 0.5 FRONK'],
+    pack: ['pack [what] [how many]', 'Pack something for Fronk’s next trip', 'On its own it shows his bag and what you could pack. It goes with him and is gone for good.\nFor example: pack glowfin 5   or: pack golden-corn 2'],
     battle: ['battle [move]', 'See the battle, or play a move', 'battle on its own shows the monsters and the moves you can play.\nThen for example: battle rock-bite   (or its number: battle 2)'],
     fish: ['fish', 'Your rod, the water today and the daily pot'],
     cast: ['cast [spot] [square] [wide] [worm | lure] [x2 to x300]', 'Cast your line', 'Spots are pond, river, lake, sea and trench. Without one it uses the best your rod can reach.\nThe square is 1 to 25 on the ORE board. If ORE lands on yours, a fish always bites.\nAdd wide to take the squares around it too. Add worm, lure or both to use them.\nAdd x2 to x300 to cast that many times, one block after another. It’s one signature, paid ahead, and it goes on by itself. Bait that runs out is left off.\nStop early with: cast stop\nFor example: cast river 13 wide worm x5'],
@@ -87,10 +91,10 @@ const HELP = {
     harvest: ['harvest', 'Bring in everything that’s ripe'],
     rentfield: ['rentfield <field number>', 'Rent an extra field for a week'],
     cook: ['cook <crop> <crop> <crop> [with <fish>]', 'Cook a meal for Fronk', 'On its own it shows what he craves and what you have.\nFor example: cook carrot carrot corn with mud carp   (add golden for a golden crop: cook golden-corn corn corn)'],
-    ranch: ['ranch [egg | hatch | release | feed | play | train | race | arena | name | bed | wake | cook | medicine | goodbye] ...', 'Your fronklings', 'ranch on its own shows them, with a number for each pen, and what they can eat.\nranch egg                         get a wild egg\nranch hatch                       hatch your first egg, or ranch hatch 12\nranch feed 1 carrot               feed the one in pen 1\nranch play 1                      play with it\nranch train 1 speed hard          speed, swimming, flying, power, guard or wits\nranch race 1                      enter the next race\nranch arena 1 strike trick block strike trick block\nranch name 1 Biscuit\nranch bed 1                       asleep it recovers faster. Then: ranch wake 1\nranch cook 1 mud-carp carrot potato corn\n                                  a warm meal, once a day\nranch medicine 1 mud-carp corn    a fish, and the crop you want to try\nranch goodbye 1                   when its thirty days are over'],
+    ranch: ['ranch [egg | hatch | release | feed | play | train | little | race | arena | name | bed | wake | cook | medicine | goodbye] ...', 'Your fronklings', 'ranch on its own shows them, with a number for each pen, and what they can eat.\nranch egg                         get a wild egg\nranch hatch                       hatch your first egg, or ranch hatch 12\nranch feed 1 carrot               feed the one in pen 1\nranch play 1                      play with it\nranch train 1 speed hard          speed, swimming, flying, power, guard or wits\nranch little 1                    a little race, once a day until it’s three days old\nranch race 1                      enter the next race\nranch arena 1 strike trick block strike trick block\nranch name 1 Biscuit\nranch bed 1                       asleep it recovers faster. Then: ranch wake 1\nranch cook 1 mud-carp carrot potato corn\n                                  a warm meal, once a day\nranch medicine 1 mud-carp corn    a fish, and the crop you want to try\nranch goodbye 1                   when its thirty days are over'],
     market: ['market', 'What’s for sale'],
-    buy: ['buy <number>', 'Buy something on the market'],
-    sell: ['sell fish <fish number> <price>, sell golden <crop> <price> or sell hat <number> <price>', 'Put something up for sale', '5% of the price is destroyed from your side, and 5% from the buyer’s'],
+    buy: ['buy <number> [how many]', 'Buy something on the market'],
+    sell: ['sell fish <name> <price> <how many>, sell golden <crop> <price> <how many> or sell hat <number> <price>', 'Put something up for sale', 'The price is for one of them. 5% of the price is destroyed from your side, and 5% from the buyer’s'],
     unsell: ['unsell <number>', 'Take something back from the market'],
     offer: ['offer <number> <amount>', 'Offer less than what something on the market costs', 'It’s set aside until the seller accepts. It comes back if you take it back, somebody else gets it, or after three days.\nFor example: offer 12 40'],
     unoffer: ['unoffer <number>', 'Take your offer back'],
@@ -99,8 +103,8 @@ const HELP = {
     auction: ['auction [amount]', 'See today’s hat, or bid on it', 'The highest bid is destroyed. Everybody else gets theirs back.'],
     hat: ['hat [number]', 'Your hats, or put one on', 'hat 0 takes it off'],
     icon: ['icon [number]', 'What shows next to your name', 'On its own it lists what you can wear. Then for example: icon 1'],
-    givefish: ['givefish <fish number> <who>', 'Give away a trophy fish'],
-    release: ['release <fish number>', 'Let a trophy fish go, to make room', 'It’s gone for good.'],
+    givefish: ['givefish <fish number or name> <who>', 'Give away a trophy fish', 'By number: the one on display. By name: one of those that are only counted.'],
+    release: ['release <fish number or name>', 'Let a trophy fish go, to make room', 'It’s gone for good.'],
     forum: ['forum [topic number] [all]', 'List the topics, or read one', 'Posts that lockers flagged are hidden, with the names of who flagged them.\nAdd all to read them anyway: forum all, or forum 5 all'],
     post: ['post <text>', 'Start a topic for 1 FRONK'],
     reply: ['reply <topic number> <text>', 'Reply to a topic for 0.25 FRONK'],
@@ -229,7 +233,7 @@ export async function perform(argv, port, io) {
     if (!list.length) say('No blocks yet.');
     table(list.map(b => [b.height, clock(b.time), b.producer ? b.producerName ?? short(b.producer) : 'nobody made it', b.light ? 'still being checked' : `${orders(b)}${b.pots.length ? ', pot paid out' : ''}`]));
   } else if (cmd === 'block') {
-    const b = await get(`block?height=${count(args[0])}`), verb = { transfer: 'sent', lock: 'locked', unlock: 'unlocked', name: 'claimed the name', link: 'linked to a node', unlink: 'removed a link', feed: 'fed the pup', christen: 'named the pup', post: 'wrote on the forum', tip: 'tipped', flag: 'changed a flag', paint: 'painted on the wall', move: 'sent a battle move', cast: 'cast a line', casts: 'started casts in a row', nocast: 'stopped their casts in a row', egg: 'got a wild egg', hatch: 'hatched an egg', nourish: 'fed a fronkling', cuddle: 'played with a fronkling', drill: 'trained a fronkling', callit: 'named a fronkling', race: 'entered a race', fight: 'entered the arena', goodbye: 'said goodbye to a fronkling', call: 'used an app', play: 'used an app', pause: 'paused an app or let it go on', heap: 'filled their compost heap', order: 'filled a farm order', help: 'watered a neighbor’s farm', putup: 'put something up at their farm', gift: 'gave crops to the town', upload: 'put an app on the chain', icon: 'picked an icon', rod: 'bought a better rod', bait: 'bought bait', givefish: 'gave a fish away', bed: 'put a fronkling to bed', warmmeal: 'cooked for a fronkling', medicine: 'gave a fronkling medicine', setfree: 'gave an egg back to the wild', farm: 'worked on the farm', compost: 'composted a field', rent: 'rented a field', cook: 'cooked for Fronk', sell: 'put something up for sale', unsell: 'took something off the market', buy: 'bought on the market', bid: 'bid on a hat', wear: 'changed hats', offer: 'made an offer', unoffer: 'took an offer back', accept: 'accepted an offer', release: 'released a fish' };
+    const b = await get(`block?height=${count(args[0])}`), verb = { transfer: 'sent', lock: 'locked', unlock: 'unlocked', name: 'claimed the name', link: 'linked to a node', unlink: 'removed a link', feed: 'fed the pup', christen: 'named the pup', post: 'wrote on the forum', tip: 'tipped', flag: 'changed a flag', paint: 'painted on the wall', move: 'sent a battle move', cast: 'cast a line', casts: 'started casts in a row', nocast: 'stopped their casts in a row', egg: 'got a wild egg', hatch: 'hatched an egg', nourish: 'fed a fronkling', cuddle: 'played with a fronkling', drill: 'trained a fronkling', callit: 'named a fronkling', race: 'entered a race', fight: 'entered the arena', goodbye: 'said goodbye to a fronkling', call: 'used an app', play: 'used an app', pause: 'paused an app or let it go on', heap: 'filled their compost heap', order: 'filled a farm order', help: 'watered a neighbor’s farm', putup: 'put something up at their farm', gift: 'gave crops to the town', upload: 'put an app on the chain', icon: 'picked an icon', rod: 'bought a better rod', bait: 'bought bait', givefish: 'gave a fish away', bed: 'put a fronkling to bed', warmmeal: 'cooked for a fronkling', medicine: 'gave a fronkling medicine', setfree: 'gave an egg back to the wild', little: 'let a little one race', farm: 'worked on the farm', compost: 'composted a field', rent: 'rented a field', cook: 'cooked for Fronk', sell: 'put something up for sale', unsell: 'took something off the market', buy: 'bought on the market', bid: 'bid on a hat', wear: 'changed hats', offer: 'made an offer', unoffer: 'took an offer back', accept: 'accepted an offer', release: 'released a fish' };
     say(`Block ${b.height}, ${new Date(b.time * 1000).toLocaleString()}, ORE round ${b.round}`);
     if (b.loose) say('  From a copy that was posted at the time. This node hasn’t checked it against everything since');
     say(`  Made by ${person(b.producer)}`);
@@ -300,6 +304,10 @@ export async function perform(argv, port, io) {
   } else if (cmd === 'lock' || cmd === 'unlock') {
     const n = amount(args[0]);
     await act(cmd === 'lock' ? `Lock ${n} FRONK, ${fee}` : `Unlock ${n} FRONK, with a ${state.fee} fee taken out of it. It’s yours to spend about a day later`, { kind: cmd, amount: n }, soon);
+  } else if (cmd === 'update') {
+    const u = (await get('state')).update; if (!u) return say('You have the newest version.');
+    if (!u.one) return say(`Version ${u.version} is out, but it can’t be installed from here${u.byHand ? `: ${u.byHand}` : ''}. Get it at ${u.link}`);
+    await call(port, 'upgrade', {}); say(`Getting version ${u.version}. FronkChain starts again by itself in a minute or two.`);
   } else if (cmd === 'autolock') {
     const word = args[0]?.toLowerCase(), show = w => { const a = w.autolock; say(`${w.name}: ${a.on ? `on, locks each time it has earned ${a.at} FRONK. ${a.sent ? `A lock is on its way, and ${a.earned} counts toward the next one` : `${a.earned} earned so far`}${w.locked === '0' ? '. Paused until it has FRONK locked' : ''}` : 'off'}`); };
     if (!word) { for (const w of own) show(w); return say('Change it with: autolock on, autolock on 25, or autolock off'); }
@@ -347,9 +355,18 @@ export async function perform(argv, port, io) {
     say(`  ${f.meals ? `${plural(f.meals, 'meal')} so far, the last from ${person(f.last)}` : 'Nobody has fed him yet'}. He runs empty in about ${time(f.left)}.`);
     for (const x of f.coming) say(`  ${x.address === pick.address ? 'Your meal is' : `${person(x)} has a meal`} on its way. He gets it in the next block or two.`);
     say(`  ${f.full ? f.coming.length ? 'He’ll be too full for another one after that.' : 'He’s too full to eat right now.' : f.last?.address === pick.address ? 'You fed him last, so it’s somebody else’s turn.' : `Type feed to give him a meal for ${f.price} FRONK.`}`);
+  } else if (cmd === 'pack') {
+    const t = (await get(`fronk?wallet=${pick.address}`)).trip; if (!t) return say('Fronk’s trips start with the next games update.');
+    if (t.away) return say(`Fronk is on trip ${t.no}. ${t.away.card ? `He’s at ${t.away.card.name.replace('The', 'the')}: “${t.away.card.line}”` : 'Nobody knows where he is until his postcard comes.'}`);
+    if (t.rests) return say('He’s just back, and stays at home today.');
+    if (!args.length) { say(`His bag  ${bar(Math.min(1, t.given / t.size))} ${t.given} of ${t.size} points. You packed ${t.mine}.`); for (const x of t.goods) say(`  ${slug(x.name).padEnd(22)} ${String(x.have).padStart(5)}, worth ${x.worth} each`); return say(t.goods.length ? 'For example: pack ' + slug(t.goods[0].name) + ' 1' : '  You have nothing for his bag: he takes rare fish that aren’t on display, and golden crops.'); }
+    const many = args.length > 1 && /^\d+$/.test(args.at(-1)) ? Number(args.at(-1)) : 1, name = args.slice(0, args.length > 1 && /^\d+$/.test(args.at(-1)) ? -1 : undefined).join(' '), x = t.goods.find(q => slug(q.name) === slug(name));
+    if (!x || many < 1) throw new Oops(`You have nothing like that for his bag. Type pack to see what you have`); if (many > x.have) throw new Oops(`You have ${x.have}`);
+    await act(`Pack ${many} × ${x.name}, worth ${many * x.worth} points, ${fee}. It’s gone for good`, { kind: 'pack', list: [[x.code, many]] }, soon);
   } else if (cmd === 'feed') {
     const f = await get('fronk');
     if (f.opens) return say(`The pup moves in at block ${f.opens}.`);
+    if (f.trip?.away) return say('He’s on a trip, and doesn’t get hungry there. Type pack to see where he is.');
     if (f.full) return say(f.coming.length ? `${f.coming[0].address === pick.address ? 'Your meal is' : `${person(f.coming[0])} has a meal`} on its way, and then ${f.name} is full.` : `${f.name} is too full to eat right now.`);
     await act(`Feed ${f.name} for ${f.price} FRONK, ${fee}`, { kind: 'feed' }, `Yum! ${soon}`);
   } else if (cmd === 'battle') {
@@ -381,7 +398,7 @@ export async function perform(argv, port, io) {
   } else if (cmd === 'fish') {
     const f = await get(`fishing?wallet=${pick.address}`);
     if (f.opens) return say(`Fishing opens at block ${f.opens}, in about ${time(f.left)}.`);
-    say(`${pick.name} has a level ${f.rod} rod. ${plural(f.casts, 'cast')}, ${plural(f.catches, 'fish', 'fish')}, ${f.kinds} of ${f.of} kinds.`);
+    say(`${pick.name} has ${f.level ? `fishing level ${f.level.level} and ` : ''}a level ${f.rod} rod. ${plural(f.casts, 'cast')}, ${plural(f.catches, 'fish', 'fish')}, ${f.kinds} of ${f.of} kinds.`);
     say(`  Bait: ${f.baits.flatMap((b, i) => (b && f.bait[i] ? [plural(f.bait[i], b.name)] : [])).join(', ') || 'none'}`);
     if (f.renews) say(`  A new fishing game starts at block ${f.renews.at}, in about ${time(f.renews.left)}. Everybody starts from scratch then.`);
     if (f.result) say(`  In block ${f.result.height} ORE landed on ${f.result.square + 1}, ${f.result.square === f.result.own ? 'right on your square' : f.result.covered.includes(f.result.square) ? 'in your fishing range' : 'outside your fishing range'}.`);
@@ -398,6 +415,7 @@ export async function perform(argv, port, io) {
     if (f.lastCasts.length) { say('  Your last casts:'); table(f.lastCasts.slice(0, 10).map(x => [`block ${x.height}`, hooked(x)])); }
     table(f.spots.map(s => [slug(s.name).split('-').at(-1), s.name, s.open ? (s.hot ? 'biting best today' : 'open') : `needs a level ${s.rod} rod`]));
     if (f.tank.length) { say('Your tank:'); table(f.tank.slice(0, 20).map(x => [x.id, x.name, x.size, x.rarity])); }
+    const more = f.species.filter(s => s.more); if (more.length) { say('And only counted:'); table(more.map(s => [slug(s.name), s.name, `${s.more} more`, s.rarityName])); }
     say(`Cast with: ${io.inside ? '' : 'node fronk.js '}cast`);
   } else if (cmd === 'apps') {
     const { open, apps } = await get('apps'); if (!open) return say('Apps aren’t open on this chain yet.');
@@ -423,6 +441,7 @@ export async function perform(argv, port, io) {
       if (!f || c.length !== more || c.includes(undefined)) throw new Oops(`Name a fish and ${more === 3 ? 'three crops' : 'one crop'}. You have ${[...r.pan.fish, ...r.pan.crops].map(q => slug(q.name)).join(', ') || 'nothing for the kitchen'}`);
       return act(what === 'cook' ? `Cook a warm meal for ${x.name}, ${fee}` : `Give ${x.name} its medicine, ${fee}`, more === 3 ? { kind: 'warmmeal', id: x.id, fish: f.species, first: c[0], second: c[1], third: c[2] } : { kind: 'medicine', id: x.id, fish: f.species, third: c[0] }, soon);
     }
+    if (what === 'little') return act(`Let ${mine().name} run a little race, ${fee}`, { kind: 'little', id: z.id }, soon);
     if (what === 'race') return act(`Enter ${mine().name} in race ${r.race.no} for ${r.price.entry} FRONK, ${fee}`, { kind: 'race', id: z.id }, soon);
     if (what === 'arena') { const x = mine(), plan = args.slice(1).map(m => ['strike', 'trick', 'block'].indexOf(m.toLowerCase())); if (plan.length !== 6 || plan.includes(-1)) throw new Oops('A plan is six moves out of strike, trick and block'); return act(`Send ${x.name} into the arena for ${r.price.entry} FRONK, ${fee}`, { kind: 'fight', id: x.id, plan }, soon); }
     if (what === 'name') return act(`Call it ${args[1]} for ${r.price.name} FRONK, ${fee}`, { kind: 'callit', id: mine().id, name: args[1] ?? '' }, soon);
@@ -481,25 +500,32 @@ export async function perform(argv, port, io) {
       return act(`${f.ripe ? `Harvest ${f.ripe} and plant` : 'Plant'} ${plural(free.length, c.name.toLowerCase(), c.name.toLowerCase() + (/o$/.test(c.name) ? 'es' : 's'))} ${free.length > c.seeds ? `for ${Number((num(c.price) * (free.length - c.seeds)).toFixed(6))} FRONK` : 'from the seeds you have'}, ${fee}`, { kind: 'farm', crop, plots: free }, soon);
     }
     say(`${pick.name} has farming level ${f.level}${f.need ? `, ${f.have} of ${f.need} to the next` : ''}. ${plural(f.harvested, 'crop')} harvested.`);
-    for (const x of f.fields) if (x.open) { say(`  Field ${x.no + 1}${x.no ? `, ${time(x.left)} left` : ''}:`); for (let r = 0; r < 5; r++) say('    ' + x.plots.slice(r * 5, r * 5 + 5).map(p => (p ? `${f.crops[p.crop].name.slice(0, 6)} ${p.ripe ? 'ripe' : `${p.water}/${p.need}`}` : '-').padEnd(14)).join('')); } else say(`  Field ${x.no + 1}: ${x.rent} FRONK a week${x.can ? '' : `, from level ${f.fieldLevel}`}`);
+    for (const x of f.fields) if (x.open) { say(`  Field ${x.no + 1}${x.no ? `, ${time(x.left)} left` : ''}:`); for (let r = 0; r < 5; r++) say('    ' + x.plots.slice(r * 5, r * 5 + 5).map(p => (p ? `${f.crops[p.crop].name.slice(0, 6)} ${p.ripe ? 'ripe' : `${p.water}/${p.need}`}` : '-').padEnd(14)).join('')); } else say(`  Field ${x.no + 1}: ${x.rent} FRONK a week${x.can ? '' : `, from level ${x.need ?? f.fieldLevel}`}`);
     if (f.sky.tile !== null) say(`  ORE landed on ${f.sky.tile + 1}, so it ${f.sky.hard ? 'poured' : 'rained'} there.`);
     say(`  Barn: ${f.crops.flatMap(c => [c.have && `${c.have} ${c.name.toLowerCase()}`, c.golden && `${c.golden} golden ${c.name.toLowerCase()}`]).filter(Boolean).join(', ') || 'empty'}`);
     say(`  Harvest pot: ${f.pot.amount} FRONK in ${time(f.pot.left)}. You have ${plural(f.pot.mine, 'point')}, a ${f.pot.chance}% chance.`);
   } else if (cmd === 'cook') {
     const { kitchen: k, name } = await get(`fronk?wallet=${pick.address}`);
     if (!k || k.opens) return say(k ? `The kitchen opens at block ${k.opens}, in about ${time(k.left)}.` : 'There is no pup yet.');
-    if (!args.length) { say(`${name} craves ${k.craves.map(c => c.name).join(' and ')}. Serve that and there’s a 1 in ${k.odds} chance of a blessing for your team.`); say(`  Crops: ${k.crops.map(c => `${c.have} ${slug(c.name)} (+${c.fills}%)`).join(', ') || 'none'}`); return say(`  Fish: ${[...k.fish.map(x => `${x.have} ${slug(x.name)} (+${x.fills}%)`), ...k.tank.map(x => `${slug(x.name)} no. ${x.id} (+${x.fills}%)`)].join(', ') || 'none'}`); }
+    if (!args.length) { say(`${name} craves ${k.craves.map(c => c.name).join(' and ')}. Serve that and there’s a 1 in ${k.odds} chance of a blessing for your team.`); say(`  Crops: ${k.crops.map(c => `${c.have} ${slug(c.name)} (+${c.fills}%)`).join(', ') || 'none'}`); return say(`  Fish: ${[...k.fish.map(x => `${x.have} ${slug(x.name)} (+${x.fills}%)`), ...k.tank.map(x => `${x.many ? `${x.many} ${slug(x.name)}` : `${slug(x.name)} no. ${x.id}`} (+${x.fills}%)`)].join(', ') || 'none'}`); }
     const at = args.findIndex(a => a.toLowerCase() === 'with'), words = (at < 0 ? args : args.slice(0, at)).map(slug), want = at < 0 ? null : slug(args.slice(at + 1).join(' '));
     if (words.length !== 3) throw new Oops('A meal takes three crops, for example: cook carrot carrot corn');
     const crops = words.map(w => { const c = k.crops.find(x => slug(x.name) === w); if (!c) throw new Oops(`You have no ${w}`); return c.code; }), fish = want && k.fish.find(x => slug(x.name) === want), trophy = want && !fish && k.tank.find(x => slug(x.name) === want || String(x.id) === want);
     if (want && !fish && !trophy) throw new Oops(`You have no ${want}`);
     await act(`Cook ${words.join(', ')}${want ? ` with ${(fish || trophy).name}` : ''} for ${name}, ${fee}`, { kind: 'cook', crops, ...(fish && { fish: fish.species }), ...(trophy && { trophy: trophy.id }) }, soon);
   } else if (['market', 'buy', 'sell', 'unsell', 'auction', 'hat', 'offer', 'unoffer', 'offers', 'accept'].includes(cmd)) {
-    const m = await get(`market?wallet=${pick.address}`), what = x => (x.kind === 'hat' ? `Hat no. ${x.no}, ${x.name.toLowerCase()}` : x.kind === 'fish' ? `${x.name}, ${x.size}` : x.name);
+    const m = await get(`market?wallet=${pick.address}`), what = x => (x.kind === 'hat' ? `Hat no. ${x.no}, ${x.name.toLowerCase()}` : x.kind === 'fish' && !x.lot ? `${x.name}${x.size ? `, ${x.size}` : ''}` : x.many > 1 ? `${x.many} ${x.name}, each` : x.name);
     if (m.opens) return say(`The market opens at block ${m.opens}, in about ${time(m.left)}.`);
     if (cmd === 'market') return m.list.length ? table(m.list.map(x => [String(x.listing), what(x), `${x.total} FRONK`, x.mine ? 'yours' : person(x.seller)])) : say('Nothing is for sale right now.');
     if (cmd === 'auction') { const a = m.auction; if (!args.length) { say(`Hat no. ${a.no}: ${a.name}`); return say(`  ${a.by ? `${a.bid} FRONK by ${person(a.by)}` : 'Nobody has bid yet'}. It ends in about ${time(Math.max(1, a.ends))}. Bid ${a.least} or more.`); } return act(`Bid ${args[0]} FRONK on hat no. ${a.no}, ${fee}. If you win it’s destroyed, otherwise it comes back`, { kind: 'bid', auction: a.no, amount: args[0] }, soon); }
     if (cmd === 'hat') { if (!args.length) return m.wardrobe.length ? table(m.wardrobe.map(h => [String(h.no), h.name, h.no === m.worn ? 'you wear it' : ''])) : say('You don’t have a hat yet. Win one: auction'); const no = args[0] === '0' ? 0 : count(args[0]); return act(`${no ? `Put on hat no. ${no}` : 'Take your hat off'}, ${fee}`, { kind: 'wear', hat: no }, soon); }
+    if (cmd === 'sell' && m.lots && ['fish', 'golden'].includes(args[0]?.toLowerCase())) {
+      const kind = args[0].toLowerCase(), many = args.length > 3 && /^\d+$/.test(args.at(-1)) ? count(args.pop()) : 1, price = args.at(-1), which = slug(args.slice(1, -1).join(' ')); if (args.length < 3) use();
+      const g = m.lots[kind].find(x => slug(x.name) === (kind === 'golden' ? `golden-${which}` : which)), z = kind === 'fish' && !g && m.lots.spares.find(x => slug(x.name) === which || String(x.id) === which);
+      if (z) return act(`Put your spare ${z.name}, ${z.size}, up for sale for ${price} FRONK, ${fee}`, { kind: 'sell', what: 0, item: z.id, price }, soon);
+      if (!g) throw new Oops(`You have no ${args.slice(1, -1).join(' ')} to sell. What’s on display is yours for good`);
+      return act(`Put ${many} ${g.name} up for sale for ${price} FRONK each, ${fee}`, { kind: 'sell', what: 4, item: g.item, many, price }, soon);
+    }
     if (cmd === 'sell') {
       const kind = args[0]?.toLowerCase(), price = args.at(-1), which = args.slice(1, -1).join(' '); if (args.length < 3 || !['fish', 'golden', 'hat'].includes(kind)) use();
       const g = kind === 'golden' && m.sell.golden.find(x => slug(x.name) === `golden-${slug(which)}`); if (kind === 'golden' && !g) throw new Oops(`You have no golden ${which}`);
@@ -515,7 +541,8 @@ export async function perform(argv, port, io) {
     if (cmd === 'offer') { if (args.length < 2) use(); return act(`Offer ${args[1]} FRONK for ${what(x)}, plus ${m.cut}% that’s destroyed if they accept, ${fee}`, { kind: 'offer', listing: x.listing, amount: args[1] }, soon); }
     if (cmd === 'unoffer') return act(`Take back your offer for ${what(x)}, ${fee}`, { kind: 'unoffer', listing: x.listing }, soon);
     if (cmd === 'accept') { const o = x.mine && x.offers[args[1] ? count(args[1]) - 1 : 0]; if (!o) throw new Oops('There’s no such offer. To see them: offers'); return act(`Sell ${what(x)} to ${person(o.by)} for ${o.price} FRONK. You get ${o.gets}, ${fee}`, { kind: 'accept', listing: x.listing, to: o.by.address, price: o.price }, soon); }
-    await act(cmd === 'buy' ? `Buy ${what(x)} for ${x.total} FRONK, ${fee}` : `Take ${what(x)} back, ${fee}`, { kind: cmd, listing: x.listing }, soon);
+    const many = cmd === 'buy' && args[1] ? count(args[1]) : 1; if (many > (x.many ?? 1)) throw new Oops(`There ${x.many > 1 ? `are only ${x.many}` : 'is only one'}`);
+    await act(cmd === 'buy' ? `Buy ${x.lot ? `${many} ${x.name}` : what(x)} for ${x.total} FRONK${many > 1 ? ' each' : ''}, ${fee}` : `Take ${what(x)} back, ${fee}`, { kind: cmd, listing: x.listing, ...(many > 1 && { many }) }, soon);
   } else if (cmd === 'cast') {
     const f = await get(`fishing?wallet=${pick.address}`), words = args.map(a => a.toLowerCase()), has = w => { const i = words.indexOf(w); return i >= 0 && !!words.splice(i, 1); };
     if (f.opens) return say(`Fishing opens at block ${f.opens}, in about ${time(f.left)}.`);
@@ -551,14 +578,14 @@ export async function perform(argv, port, io) {
     if (i === undefined) throw new Oops(`Choose 1 to ${own.length}`);
     await act(`Show ${names[i].toLowerCase() === 'nothing' ? 'nothing' : names[i]} next to your name, ${fee}`, { kind: 'icon', icon: i }, soon);
   } else if (cmd === 'release') {
-    const f = await get(`fishing?wallet=${pick.address}`), id = count(args[0]), t = f.tank?.find(x => x.id === id);
+    const f = await get(`fishing?wallet=${pick.address}`), t = heldFish(f, args.join(' ')), id = t?.id;
     if (!t) throw new Oops('That fish isn’t in your tank. To see it: fish');
-    await act(`Release your ${t.name}, ${t.size}. It’s gone for good, ${fee}`, { kind: 'release', fish: id }, soon);
+    await act(`Release your ${t.name}${t.size ? `, ${t.size}` : ''}. It’s gone for good, ${fee}`, { kind: 'release', fish: id }, soon);
   } else if (cmd === 'givefish') {
     if (args.length < 2) use();
-    const id = count(args.shift()), to = await find(args.join(' ')), f = (await get(`fishing?wallet=${pick.address}`)).tank?.find(x => x.id === id);
-    if (!f) throw new Oops(`You have no trophy fish number ${id}`);
-    await act(`Give your ${f.name}, ${f.size}, to ${to.name ? `${to.name}, ` : ''}${to.address}, ${fee}`, { kind: 'givefish', fish: id, to: to.address }, soon);
+    const which = args.shift(), to = await find(args.join(' ')), f = heldFish(await get(`fishing?wallet=${pick.address}`), which), id = f?.id;
+    if (!f) throw new Oops(`You have no trophy fish ${which}. To see them: fish`);
+    await act(`Give your ${f.name}${f.size ? `, ${f.size},` : ''} to ${to.name ? `${to.name}, ` : ''}${to.address}, ${fee}`, { kind: 'givefish', fish: id, to: to.address }, soon);
   } else if (cmd === 'forum') {
     const all = args.at(-1)?.toLowerCase() === 'all' && !!args.pop(), hidden = p => `(hidden, flagged by ${p.flags.slice(0, 5).map(person).join(', ')}${p.flags.length > 5 ? ` and ${p.flags.length - 5} more` : ''})`;
     const f = await get(`forum${args[0] ? `?topic=${count(args[0])}` : ''}`), who = p => p.name ?? short(p.address);

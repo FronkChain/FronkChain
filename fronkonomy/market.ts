@@ -1,12 +1,14 @@
 // The market, and the hat of the day.
 import { amount, caller, drop, fail, FRONK, height, i32At, i64At, keep, name, number, part, put, put32, put64, read, time } from "../builders/lib/fronk";
 import { costs, fill, free, payFrom, TRUST } from "./bank";
-import { add, GOLDEN_AT, has, keepStore, store } from "./farm";
-import { crowd, findFish, ONE, ROOM, setTank, tank, without } from "./fishing";
+import { add, GOLDEN_AT, has, keepStore, KIND_AT, SEED_AT, store } from "./farm";
+import { KINDS } from "./fish";
+import { counted, crowd, fish, ONE, place, ROOM, tank, spare, plainOne, take } from "./fishing";
 import { luck, NOBODY } from "./luck";
 import { addEgg, keepNest, nestFull, openNest, takeEgg } from "./ranch";
 import { byte, int, keepPerson, person, same, sameAt } from "./people";
 import { s32, s64, s8, say, sBytes, sWho } from "./say";
+import { addCharm, CHARMS } from "./trip";
 
 const LEAST: i64 = FRONK / 100, MOST: i64 = 10000000 * FRONK, STALLS = 20, OFFERS = 10, OFFER_LIFE = 3 * 1108, LEAST_BID: i64 = FRONK;
 @unmanaged class Books { stalls: i32; head: i32; tail: i32; none: i32; }
@@ -15,22 +17,28 @@ function books(): Books { if (!page) page = read(AT, 16); return changetype<Book
 export function saveMarket(): void { if (page) keep(AT, page!); if (stage) keep(HAT_AT, stage!); }
 const cut = (price: i64): i64 => price * 5 / 100, held = (price: i64): i64 => price + cut(price);
 
-// ---------------------------------------------------------------- stalls: price 8, block 4, kind of goods 1, seller 32, and the goods: a fish as in the tank, or a number
+// ---------------------------------------------------------------- stalls: price 8, block 4, kind of goods 1, seller 32, and the goods: a fish as in the tank (a spare one of the very rarest, or from before), a number,
+// or how many of something that's kept as a number: which 4, how many 4. For those the price is for one of them.
 const HEAD = 45, FULL = HEAD + ONE;
 let stall: StaticArray<u8> = new StaticArray<u8>(FULL);
 function open(no: i32): void { stall = read(number(77, no), FULL); if (i64At(stall, 0) == 0) fail("it's gone from the market"); }
 const priceOf = (): i64 => i64At(stall, 0), kindOf = (): i32 => i32(stall[12]);
 function seller(): StaticArray<u8> { return part(stall, 13, 32); }
-function goods(): StaticArray<u8> { return part(stall, HEAD, kindOf() == 0 ? ONE : kindOf() == 3 ? 8 : 4); }
+function goods(): StaticArray<u8> { return part(stall, HEAD, kindOf() == 0 ? ONE : kindOf() >= 3 ? 8 : 4); }
+const LOT = 4, MOST_OF = 1000, CHARM_AT = 200, many = (): i32 => (kindOf() == LOT ? i32At(stall, HEAD + 4) : 1);
+/** What can be sold like that: golden crops, and any fish that's only counted. What's on display belongs to whoever caught it. */
+const charmOf = (i: i32): i32 => (i > CHARM_AT && i <= CHARM_AT + CHARMS ? i - CHARM_AT : 0),
+  lotOk = (i: i32): bool => (i >= GOLDEN_AT && i < SEED_AT) || (i >= KIND_AT && i < KIND_AT + KINDS && fish(i - KIND_AT, 1) < 5) || charmOf(i) > 0;
 /** A hat: what somebody paid 8, what the first one paid 8, block 4, look 6, owner 32 (nobody while it's for sale). */
 const HAT = 58, hatKey = (no: i32): StaticArray<u8> => number(72, no);
 function yourHat(no: i32, who: StaticArray<u8>): StaticArray<u8> { const h = read(hatKey(no), HAT); if (no < 1 || i32At(h, 16) == 0 || !sameAt(h, 26, who)) fail("that hat isn't yours"); return h; }
 
 export function sell(x: StaticArray<u8>): void {
-  free(); if (x.length != 14) fail("say what, and for how much"); const who = caller(), what = i32(x[1]), item = int(x, 2), price = i64At(x, 6), b = books();
-  if (price < LEAST || price > MOST) fail("ask between 0.01 and 10,000,000 FRONK"); if (what > 3) fail("you can't sell that");
-  const s = new StaticArray<u8>(what == 0 ? FULL : what == 3 ? HEAD + 8 : HEAD + 4); put64(s, 0, price); put32(s, 8, height()); s[12] = u8(what); put(s, 13, who);
-  if (what == 0) { const t = tank(who), i = findFish(t, item); put(s, HEAD, part(t, i * ONE, ONE)); setTank(who, without(t, i), t.length / ONE, i); }
+  free(); if (x.length != 14 && (x.length != 18 || x[1] != LOT)) fail("say what, and for how much"); const who = caller(), what = i32(x[1]), item = int(x, 2), price = i64At(x, 6), b = books();
+  if (price < LEAST || price > MOST) fail("ask between 0.01 and 10,000,000 FRONK"); if (what > LOT) fail("you can't sell that"); if (what == 0 && !spare(who, item)) fail("what's on display is yours for good");
+  const s = new StaticArray<u8>(what == 0 ? FULL : what >= 3 ? HEAD + 8 : HEAD + 4); put64(s, 0, price); put32(s, 8, height()); s[12] = u8(what); put(s, 13, who);
+  if (what == LOT) { const n = int(x, 14); if (!lotOk(item)) fail("you can't sell that"); if (n < 1 || n > MOST_OF) fail("sell 1 to 1,000 at a time"); if (charmOf(item)) addCharm(who, charmOf(item), -n); else { tank(who); store(who); if (has(item) < n) fail("you don't have that many"); add(item, -n); keepStore(who); } put32(s, HEAD, item); put32(s, HEAD + 4, n); }
+  else if (what == 0) put(s, HEAD, take(who, item));
   else if (what == 1) { store(who); if (item < 0 || item > 7 || has(GOLDEN_AT + item) < 1) fail("you don't have that one"); add(GOLDEN_AT + item, -1); keepStore(who); put32(s, HEAD, item); }
   else if (what == 3) { openNest(who); const parent = takeEgg(item); if (!parent) fail("wild eggs can't be sold"); keepNest(who); put32(s, HEAD, item); put32(s, HEAD + 4, parent); }
   else { const h = yourHat(item, who); put(h, 26, NOBODY); keep(hatKey(item), h); put32(s, HEAD, item); }
@@ -38,22 +46,25 @@ export function sell(x: StaticArray<u8>): void {
   b.stalls++; keep(number(77, b.stalls), s); say(40); sWho(who); s32(b.stalls); s64(price); s8(what); sBytes(part(s, HEAD, s.length - HEAD));
 }
 /** Goods find their new owner, or go back to the old one if `price` is 0. */
-function hand(to: StaticArray<u8>, price: i64): void {
+function hand(to: StaticArray<u8>, price: i64, n: i32): void {
   const what = kindOf(), g = goods();
-  if (what == 0) { const t = tank(to); if (price) { if (i64At(g, 45) == 0 && crowd(t) >= ROOM) fail("the tank is full"); if (!sameAt(g, 13, to)) g[53] = 1; } const all = new StaticArray<u8>(t.length + ONE); put(all, 0, t); put(all, t.length, g); setTank(to, all, t.length / ONE, t.length / ONE); }
+  if (what == LOT) { const i = i32At(g, 0); if (charmOf(i)) { addCharm(to, charmOf(i), n); return; } if (price && i >= KIND_AT && counted(i - KIND_AT) && crowd(to) + n > ROOM) fail("that's more trophies than somebody can have"); tank(to); store(to); add(i, n); keepStore(to); return; }
+  if (what == 0) { if (price) { if (i64At(g, 45) == 0 && crowd(to) >= ROOM) fail("that's all the trophies somebody can have"); if (!sameAt(g, 13, to)) g[53] = 1; if (plainOne(g, 0)) put32(g, 0, 0); } place(to, g); }
   else if (what == 1) { store(to); add(GOLDEN_AT + i32At(g, 0), 1); keepStore(to); }
   else if (what == 3) { openNest(to); if (price && nestFull()) fail("the nest is full"); addEgg(i32At(g, 0), i32At(g, 4)); keepNest(to); }
   else { const h = read(hatKey(i32At(g, 0)), HAT); put(h, 26, to); if (price) { put64(h, 0, price); put32(h, 16, height()); } keep(hatKey(i32At(g, 0)), h); }
 }
 function leaves(no: i32, why: i32): void { const s = seller(), p = person(s); p.selling--; keepPerson(s); drop(number(77, no)); sendBack(no, why); }
 /** The buyer's FRONK is here already. 5% from each side is destroyed. */
-function sold(no: i32, to: StaticArray<u8>, price: i64, offered: i32): void {
-  hand(to, price); const s = seller(), g = goods(); fill(TRUST, price - cut(price)); payFrom(TRUST, s, price - cut(price));
-  if (kindOf() == 0) { const p = person(to); p.bought |= i64(1) << g[4]; keepPerson(to); }
-  say(41); sWho(s); sWho(to); s64(price); s8(offered); s8(kindOf()); sBytes(g); leaves(no, 1);
+function sold(no: i32, to: StaticArray<u8>, price: i64, offered: i32, n: i32): void {
+  hand(to, price, n); const s = seller(), g = goods(); fill(TRUST, price - cut(price)); payFrom(TRUST, s, price - cut(price));
+  const k = kindOf() == 0 ? i32(g[4]) : kindOf() == LOT && !charmOf(i32At(g, 0)) ? i32At(g, 0) - KIND_AT : -1, rest = many() - n; if (k >= 0) { const p = person(to); p.bought |= i64(1) << k; keepPerson(to); } if (kindOf() == LOT) put32(g, 4, n);
+  say(41); sWho(s); sWho(to); s64(price); s8(offered); s8(kindOf()); sBytes(g);
+  if (rest > 0) { put32(stall, HEAD + 4, rest); keep(number(77, no), part(stall, 0, HEAD + 8)); } else leaves(no, 1);
 }
-export function unsell(x: StaticArray<u8>): void { free(); const no = int(x, 1); open(no); if (!same(seller(), caller())) fail("somebody else is selling that"); hand(caller(), 0); leaves(no, 1); }
-export function buy(x: StaticArray<u8>): void { const no = int(x, 1); open(no); if (same(seller(), caller())) fail("you're selling that yourself"); costs(held(priceOf())); sold(no, caller(), priceOf(), 0); }
+export function unsell(x: StaticArray<u8>): void { free(); const no = int(x, 1); open(no); if (!same(seller(), caller())) fail("somebody else is selling that"); hand(caller(), 0, many()); leaves(no, 1); }
+/** Which listing, and how many of them if it's more than one. */
+export function buy(x: StaticArray<u8>): void { const no = int(x, 1), n = x.length > 5 ? int(x, 5) : 1; open(no); if (same(seller(), caller())) fail("you're selling that yourself"); if (n < 1) fail("say how many"); if (n > many()) fail("there aren't that many left"); const all = priceOf() * n; costs(held(all)); sold(no, caller(), all, 0, n); }
 
 // ---------------------------------------------------------------- offers, the best first: who 32, price 8, block 4. Their FRONK is kept here meanwhile
 const BID = 44;
@@ -65,7 +76,7 @@ function cutOut(l: StaticArray<u8>, at: i32): StaticArray<u8> { const b = new St
 function back(l: StaticArray<u8>, at: i32, no: i32, why: i32): void { const who = part(l, at, 32), n = held(i64At(l, at + 32)); payFrom(TRUST, who, n); if (why) { say(43); sWho(who); s32(no); s8(why); s64(n); } }
 function sendBack(no: i32, why: i32): void { const l = offers(no); if (!l.length) return; for (let i = 0; i < l.length; i += BID) back(l, i, no, why); drop(number(79, no)); }
 export function offer(x: StaticArray<u8>): void {
-  const no = int(x, 1), who = caller(), b = books(); open(no); if (same(seller(), who)) fail("you're selling that yourself");
+  const no = int(x, 1), who = caller(), b = books(); open(no); if (same(seller(), who)) fail("you're selling that yourself"); if (many() > 1) fail("there are several, so just buy as many as you like");
   let price = amount() * 100 / 105; while (held(price) < amount()) price++; if (held(price) != amount()) fail("that's not the price");
   if (price >= priceOf()) fail("that's what it costs, so just buy it"); if (price < max(priceOf() / 2, LEAST)) fail("offer at least half of what it costs");
   let l = offers(no); const old = find(l, who); if (old >= 0) { if (i64At(l, old + 32) == price) fail("you offered that already"); back(l, old, no, 0); l = cutOut(l, old); }
@@ -79,12 +90,14 @@ export function unoffer(x: StaticArray<u8>): void { free(); const no = int(x, 1)
 /** Which listing, the price they had in mind, and whose offer. */
 export function accept(x: StaticArray<u8>): void {
   free(); if (x.length != 45) fail("say whose offer"); const no = int(x, 1), price = i64At(x, 5), to = part(x, 13, 32); open(no); if (!same(seller(), caller())) fail("somebody else is selling that");
-  const l = offers(no), at = find(l, to); if (at < 0 || i64At(l, at + 32) != price) fail("that offer was changed or taken back"); keepOffers(no, cutOut(l, at)); fill(TRUST, -held(price)); sold(no, to, price, 1);
+  const l = offers(no), at = find(l, to); if (at < 0 || i64At(l, at + 32) != price) fail("that offer was changed or taken back"); keepOffers(no, cutOut(l, at)); fill(TRUST, -held(price)); sold(no, to, price, 1, 1);
 }
 
 // ---------------------------------------------------------------- the hat of the day: when it ends 8, the bid 8, number 4, look 6, whose bid 32
 const HAT_AT = name(117), STAGE = 58; let stage: StaticArray<u8> | null = null;
 function auction(): StaticArray<u8> { if (!stage) stage = read(HAT_AT, STAGE); return stage!; }
+/** Its number 4, and what it looks like 6. */
+export function todaysHat(): StaticArray<u8> { const a = auction(), b = new StaticArray<u8>(10); put32(b, 0, i32At(a, 16)); put(b, 4, part(a, 20, 6)); return b; }
 /** No two are ever the same. */
 function newHat(): void {
   const a = auction(), look = new StaticArray<u8>(6);

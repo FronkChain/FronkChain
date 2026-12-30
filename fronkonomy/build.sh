@@ -5,4 +5,4 @@ make() { node builders/node_modules/assemblyscript/bin/asc.js "$1/main.ts" -o "$
 # and every node has to have exactly that one, whatever comes after it.
 make fronkonomy fronkonomy/fronkonomy.wasm
 # The same for the demo, where a day on the ranch takes sixty blocks, twelve minutes
-rm -rf hurry-tmp && mkdir hurry-tmp && cp fronkonomy/*.ts hurry-tmp/ && sed -i 's/const DAY = 1108, LIFE/const DAY = 60, LIFE/; s/PET_WAIT = 185/PET_WAIT = 10/; s/EVERY = 140/EVERY = 20/' hurry-tmp/ranch.ts && make hurry-tmp fronkonomy/demo.wasm; rm -rf hurry-tmp
+rm -rf hurry-tmp && mkdir hurry-tmp && cp fronkonomy/*.ts hurry-tmp/ && sed -i 's/const DAY = 1108, LIFE/const DAY = 60, LIFE/; s/PET_WAIT = 185/PET_WAIT = 10/; s/EVERY = 140/EVERY = 20/' hurry-tmp/ranch.ts && sed -i 's/const A_DAY = 1440/const A_DAY = 12/; s/FIRST_BAG = 1500, LEAST_BAG = 200/FIRST_BAG = 20, LEAST_BAG = 10/' hurry-tmp/trips.ts && make hurry-tmp fronkonomy/demo.wasm; rm -rf hurry-tmp

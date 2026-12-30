@@ -2,6 +2,7 @@
 // The rules are in the app itself (fronkonomy/*.ts). Nothing here decides anything, so a mistake here can only show something wrong.
 import { tilesWith as boardTiles } from './battle.js';
 import { TRAITS } from './ranch.js';
+import { isCounted } from './trophies.js';
 import { b58decode, b58encode, sha256 } from './crypto.js';
 
 const who = (b, at) => b58encode(b.subarray(at, at + 32)), i32 = (b, at) => b.readInt32LE(at), i64 = (b, at) => Number(b.readBigInt64LE(at)), big = (b, at) => b.readBigInt64LE(at), none = (b, at) => b.subarray(at, at + 32).every(x => !x);
@@ -14,9 +15,9 @@ const fishAt = (b, at) => { const shiny = i64(b, at + 45), bought = b[at + 53]; 
 const Z_HEAD = ['id', 'body', 'kind', 'gen', 'parent', 'seed', 'like', 'hate', 'shiny'], Z_REST = ['energy', 'mood', 'full', 'bond', 'strain', 'temper', 'grew', 'hard', 'light', 'played', 'races', 'wins', 'fights', 'victories', 'points', 'fades', 'born', 'seen', 'pet', 'gone', 'letters', 'egg', 'sick', 'sickAt', 'tried', 'nap', 'warm', 'hungry', 'sad'];
 export function fronklingAt(b) {
   const z = {}; Z_HEAD.forEach((n, i) => { z[n] = i32(b, i * 4); }); for (const [n, at, m] of [['grade', 9, 6], ['stats', 15, 6], ['traits', 21, TRAITS.length]]) z[n] = Array.from({ length: m }, (_, i) => i32(b, (at + i) * 4)); Z_REST.forEach((n, i) => { z[n] = i32(b, (34 + i) * 4); });
-  z.shiny = !!z.shiny; z.owner = who(b, 252); z.name = z.letters ? b.toString('latin1', 284, 284 + z.letters) : null; delete z.letters; return z;
+  z.shiny = !!z.shiny; z.owner = who(b, 252); z.name = z.letters ? b.toString('latin1', 284, 284 + z.letters) : null; delete z.letters; const more = b.length >= 308 ? i32(b, 304) : 0; if (more & 255) z.little = more & 255; const cups = [8, 20].map(at => more >>> at & 4095).filter(Boolean).map(x => ({ place: x & 15, no: x >> 4 })); if (cups.length) z.cups = cups; if (b.length >= 312 && i32(b, 308)) z.charm = i32(b, 308); return z;
 }
-const goodsAt = (what, b, at) => (what === 0 ? fishAt(b, at) : what === 3 ? `${i32(b, at)}:${i32(b, at + 4)}` : i32(b, at));
+const goodsAt = (what, b, at) => (what === 0 ? fishAt(b, at) : what >= 3 ? `${i32(b, at)}:${i32(b, at + 4)}` : i32(b, at));
 const looksAt = (b, at) => { const id = i32(b, at + 1); return b[at] ? { wild: true, body: Math.floor((b[at] - 1) / 5), kind: (b[at] - 1) % 5, seed: id } : { id }; };
 /** A race that was run: the course, and heats of runners with their five times. */
 export function raceAt(b) { const n = b[5], heats = Math.ceil(n / 6), out = { course: [...b.subarray(0, 5)], heats: [] }; for (let h = 0, at = 6; h < heats; h++) { const size = Math.max(4, Math.floor(n / heats) + (h < n % heats ? 1 : 0)); out.heats.push(Array.from({ length: size }, () => { const raw = Array.from({ length: 5 }, (_, i) => b.readUInt16LE(at + 5 + i * 2)), x = { ...looksAt(b, at), times: raw.map(t => t & 32767), fell: [0, 1, 2, 3, 4].filter(i => raw[i] >> 15) }; at += 15; return x; })); } return out; }
@@ -38,10 +39,19 @@ function noteOf(k, v) { let n = known.get(k); if (!n || n.v !== v) { n = { v, ke
 /** The same for something worked out from one note alone. */
 const once = (n, f) => (n.out === undefined ? (n.out = f(n.key, n.b)) : n.out);
 
+/** A tank from before only the biggest of a kind was on display, the way the app will leave it once its owner does something with it: the fish that stay, and the kinds of the others. */
+const neat = new Map();
+function tidied(text) {
+  let out = neat.get(text); if (out) return out; if (neat.size > 5000) neat.clear();
+  const list = text.split(' ').filter(Boolean).map(t => [t, ...t.split(':')]), top = new Map(), plain = x => isCounted(Number(x[2])) && !x[6];
+  for (const x of list) if (plain(x) && !(Number(top.get(x[2])?.[3]) >= Number(x[3]))) top.set(x[2], x);
+  const more = list.filter(x => plain(x) && top.get(x[2]) !== x).map(x => Number(x[2])); out = [more.length ? list.filter(x => !plain(x) || top.get(x[2]) === x).map(x => x[0]).join(' ') : text, more]; neat.set(text, out); return out;
+}
+
 /** Everything the app keeps. `no` is the app's number. */
 export function readGames(chain, no) {
   const g = { anglers: new Map(), tanks: new Map(), scores: new Map(), records: new Map(), hats: new Map(), seasons: new Map(), farms: new Map(), stores: new Map(), yields: new Map(), socks: new Map(), feeders: new Map(), graves: new Map(), fighters: new Map(), forum: new Map(), tips: new Map(), flags: new Map(), wall: new Map(), artists: new Map(), stalls: new Map(), tenders: new Map(), wardrobe: new Map(), worn: new Map(), icons: new Map(), deeds: new Map(), bought: new Map(), myths: new Map(),
-    yards: new Map(), town: null, dayNo: 0, veterans: new Map(), runs: new Map(), fronklings: new Map(), nests: new Map(), races: new Map(), bouts: new Map(), ranch: null, cupPot: 0n, prizePot: 0n, fightPot: null, oven: [], pet: null, battle: null, fishDay: null, calendar: null, sky: null, farmDay: null, auction: null, fishPot: 0n, seasonPot: 0n, harvestPot: 0n, growPot: 0n, fishCount: 0, postCount: 0, stallCount: 0 };
+    yards: new Map(), town: null, dayNo: 0, veterans: new Map(), runs: new Map(), trip: null, trips: new Map(), bags: new Map(), grown: false, fished: new Map(), fronklings: new Map(), nests: new Map(), races: new Map(), littles: new Map(), bouts: new Map(), ranch: null, cupPot: 0n, prizePot: 0n, fightPot: null, oven: [], pet: null, battle: null, fishDay: null, calendar: null, sky: null, farmDay: null, auction: null, fishPot: 0n, seasonPot: 0n, harvestPot: 0n, growPot: 0n, fishCount: 0, postCount: 0, stallCount: 0 };
   const start = `${no}:`, by = {}; let count = 0; for (const [k, v] of chain.appData) if (k.startsWith(start)) { const n = noteOf(k, v); count++; (by[String.fromCharCode(n.key[0])] ??= []).push(n); }
   if (known.size > count * 1.5 + 5000) for (const k of known.keys()) if (!chain.appData.has(k)) known.delete(k);
   const each = c => by[c] ?? [], all = c => each(c).map(n => [n.key, n.b]), one = c => all(c).find(([k]) => k.length === 1)?.[1] ?? null, number = k => i32(k, 1), person = k => who(k, 1);
@@ -49,10 +59,14 @@ export function readGames(chain, no) {
   // The Ranch
   if (p) { g.prizePot = big(p, 40); g.cupPot = big(p, 48); }
   const h = one('R'); if (h) { g.ranch = Object.fromEntries(['born', 'eggs', 'from', 'queue', 'race', 'raceAt', 'runners', 'heat', 'course', 'bout', 'boutAt', 'fighters', 'pair'].map((n, i) => [n, i32(h, i * 4)])); const l = (c, no, size) => { const b = all(c).find(([k]) => number(k) === no)?.[1]; return b ? Array.from({ length: b.length / size }, (_, i) => ({ id: i32(b, i * size), strength: i32(b, i * size + 4), ...(size > 8 && { plan: i32(b, i * size + 8) }) })) : []; }; g.ranch.inRace = l('A', g.ranch.race, 8); g.ranch.inArena = l('K', g.ranch.bout, 12); const c = one('C'); g.ranch.best = c ? Array.from({ length: i32(c, 0) }, (_, i) => [who(c, 4 + i * 40), i64(c, 36 + i * 40)]) : []; }
-  for (const n of each('Z')) { const z = { ...once(n, (k, b) => fronklingAt(b)) }; g.fronklings.set(z.id, z); }
+  // Fronk's trips: the one that's being packed or that he's on, all of them with their postcards, and what everybody packed and got
+  const way = one('.'); if (way) { const v = i => i32(way, i * 4); g.trip = Object.fromEntries(['no', 'size', 'given', 'packers', 'began', 'left', 'card', 'seed', 'opens', 'took', 'rest0', 'rest1', 'until', 'good', 'last'].map((n, i) => [n, v(i)])); }
+  for (const [k, b] of all('/')) g.trips.set(number(k), { no: number(k), left: i32(b, 0), place: i32(b, 4), size: i32(b, 8), packers: i32(b, 12), took: i32(b, 16), seed: i32(b, 20), hat: i32(b, 28), look: [...b.subarray(32, 38)].join('.'), pup: i32(b, 38), socks: !!b[42], called: b[43] ? b.toString('latin1', 44, 44 + b[43]) : null });
+  for (const n of each('-')) g.bags.set(once(n, person), { trip: i32(n.b, 0), points: i32(n.b, 4), charms: Array.from({ length: 24 }, (_, i) => (n.b.length >= 12 + i * 4 ? i32(n.b, 8 + i * 4) : 0)) });
+  for (const n of each('Z')) { const z = { ...once(n, (k, b) => fronklingAt(b)) }; if (g.trip?.rest1 > z.seen) z.rest = [g.trip.rest0, g.trip.rest1]; g.fronklings.set(z.id, z); }
   for (const n of each('N')) { const { b } = n; g.nests.set(once(n, person), { points: i32(b, 0) === (one('D') ? i32(one('D'), 24) : 0) ? i32(b, 4) : 0, herd: [0, 1, 2].map(i => i32(b, 8 + i * 4)), eggs: Array.from({ length: i32(b, 20) }, (_, i) => ({ no: i32(b, 24 + i * 8), parent: i32(b, 28 + i * 8) })) }); }
-  for (const [k, b] of all('T')) g.races.set(number(k), raceAt(b)); for (const [k, b] of all('V').sort(([a], [b]) => number(a) - number(b))) { const no = number(k) >> 2; g.bouts.set(no, [...(g.bouts.get(no) ?? []), ...boutsAt(b)]); }
-  for (const [, b] of all('Q')) { const x = b[0] === 1 ? { hatching: i32(b, 33) } : { drill: i32(b, 33), stat: b[37], squares: Array.from({ length: 25 }, (_, i) => i).filter(i => i32(b, 47) >> i & 1) }; (g.ranch.jobs ??= []).push(x); }
+  for (const [k, b] of all('T')) g.races.set(number(k), raceAt(b)); for (const [k, b] of all('J')) g.littles.set(number(k), raceAt(b)); for (const [k, b] of all('V').sort(([a], [b]) => number(a) - number(b))) { const no = number(k) >> 2; g.bouts.set(no, [...(g.bouts.get(no) ?? []), ...boutsAt(b)]); }
+  for (const [, b] of all('Q')) { const x = b[0] === 1 ? { hatching: i32(b, 33) } : b[0] === 3 ? { little: i32(b, 33) } : { drill: i32(b, 33), stat: b[37], squares: Array.from({ length: 25 }, (_, i) => i).filter(i => i32(b, 47) >> i & 1) }; (g.ranch.jobs ??= []).push(x); }
   for (const [k, b] of all(KEPT)) g.veterans.set(person(k), i32(b, 0));
   // Fishing
   const d = one('D'); let dayNo = 0;
@@ -60,12 +74,13 @@ export function readGames(chain, no) {
     dayNo = g.dayNo = i32(d, 20); const best = one('B'); g.fishDay = { since: i32(d, 8), weather: i32(d, 12), hot: i32(d, 16), best: i32(d, 52) >= 0 && best ? [who(best, 0), i32(d, 52), i32(d, 56), i32(d, 60)] : null }; g.calendar = { season: i32(d, 24), days: i32(d, 28) }; g.fishCount = i32(d, 32); g.dayEnds = i64(d, 0);
     g.waiting_ = all('q').map(([, b]) => who(b, 0)); g.runs = new Map(all('=').filter(([k]) => k.length === 5).map(([, b]) => [who(b, 0), { spot: b[32], tile: b[33], wide: !!b[34], bait: b[35], left: i32(b, 36), of: i32(b, 40), last: i32(b, 44) }]));
   }
-  for (const n of each('a')) { const [a, text, day, score] = once(n, (k, b) => [person(k), [i32(b, 24), [0, i32(b, 72), 0, ...[1, 2, 3, 4, 5].map(i => i32(b, 72 + i * 4))], i32(b, 28), i32(b, 32), i32(b, 36), i32(b, 40), i32(b, 44), i64(b, 0), i32(b, 68), i32(b, 48), i32(b, 52), i64(b, 8)].join('|'), i32(b, 56), i64(b, 16)]); g.anglers.set(a, text); if (day === dayNo && score) g.scores.set(a, score); }
+  g.grown = !!d && d.length >= 68 && !!i32(d, 64);
+  for (const n of each('a')) { const [a, text, day, score, sum] = once(n, (k, b) => [person(k), [i32(b, 24), [0, i32(b, 72), 0, ...[1, 2, 3, 4, 5].map(i => i32(b, 72 + i * 4))], i32(b, 28), i32(b, 32), i32(b, 36), i32(b, 40), i32(b, 44), i64(b, 0), i32(b, 68), i32(b, 48), i32(b, 52), i64(b, 8)].join('|'), i32(b, 56), i64(b, 16), i64(b, 8) + (b.length >= 104 ? i64(b, 96) : 0)]); g.anglers.set(a, text); g.fished.set(a, sum); if (day === dayNo && score) g.scores.set(a, score); }
   const tanks = new Map(); for (const n of each('t')) { const [a, page, fish] = once(n, (k, b) => [person(k), k[33], Array.from({ length: b.readUInt16LE(0) }, (_, i) => fishAt(b, 2 + i * 54)).join(' ')]), l = tanks.get(a) ?? tanks.set(a, []).get(a); l[page] = fish; } for (const [a, l] of tanks) g.tanks.set(a, l.filter(Boolean).join(' '));
   for (const [k, b] of all('r')) g.records.set(String(number(k)), `${who(b, 0)}|${i32(b, 32)}|${i32(b, 36)}|${who(b, 40)}`);
   for (const [k, b] of all('W')) g.seasons.set(String(number(k)), Array.from({ length: Math.min(10, i32(b, 0)) }, (_, i) => `${who(b, 4 + i * 40)}:${i64(b, 36 + i * 40)}`).join(' '));
   // The farm and the kitchen
-  const s = one('S'); if (s) { g.sky = { water: Array.from({ length: 25 }, (_, i) => i32(s, 56 + i * 4)), sol: String(big(s, 0)), tile: i32(s, 36), hard: !!i32(s, 40), ...(i32(s, 44) && { lode: true }) }; g.farmDay = { since: g.fishDay?.since ?? 0, craves: [[i32(s, 20), i32(s, 24)], [i32(s, 28), i32(s, 32)]] }; }
+  const s = one('S'); if (s) { g.sky = { water: Array.from({ length: 25 }, (_, i) => i32(s, 56 + i * 4)), sol: String(big(s, 0)), ...(s.length >= 244 && { sols: Array.from({ length: 11 }, (_, i) => Number(big(s, 156 + i * 8)) / 1e9) }), tile: i32(s, 36), hard: !!i32(s, 40), ...(i32(s, 44) && { lode: true }) }; g.farmDay = { since: g.fishDay?.since ?? 0, craves: [[i32(s, 20), i32(s, 24)], [i32(s, 28), i32(s, 32)]] }; }
   for (const n of each('f')) {
     const [a, text, day, sum] = once(n, (k, b) => {
       const plots = Array.from({ length: 125 }, (_, i) => { const at = 72 + i * 4, v = at < b.length ? i32(b, at) : 0; return v ? ((v >> 24) - 1).toString(36) + (v & 0xffffff).toString(36) : ''; });
@@ -74,8 +89,9 @@ export function readGames(chain, no) {
     g.farms.set(a, text); if (day === dayNo && sum) g.yields.set(a, sum);
   }
   for (const x of each('c')) { const [a, text] = once(x, (k, b) => { const n = i => (i * 4 < b.length ? i32(b, i * 4) : 0), eight = at => trim(Array.from({ length: 8 }, (_, i) => n(at + i))); return [person(k), [eight(0), eight(8), eight(16), Array.from({ length: Math.max(0, b.length / 4 - 24) }, (_, i) => [i, n(24 + i)]).filter(x => x[1]).map(x => x.join(':')).join(',')].join('|')]; }); g.stores.set(a, text); }
-  for (const n of each('(')) { const [a, y] = once(n, (k, b) => { const at = i => i32(b, i * 4); return [person(k), { grown: Array.from({ length: 8 }, (_, i) => at(i)), known: !!at(8), things: at(9), orderDay: at(10), orders: at(11), helpDay: at(12), helpedDay: at(13), helped: at(14), gave: at(15), gaveWeek: at(16) }]; }); g.yards.set(a, y); }
-  const hall = one(')'); if (hall) g.town = Object.fromEntries(['seed', 'week', 'crop', 'goal', 'given', 'stage', 'givers', 'lastGoal', 'lastGiven', 'reached', 'days'].map((n, i) => [n, i32(hall, i * 4)]));
+  if (g.grown) for (const [a, text] of g.tanks) { const [kept, more] = tidied(text); if (more.length) { g.tanks.set(a, kept); const p = (g.stores.get(a) ?? '|||').split('|'), m = new Map(p[3].split(',').filter(Boolean).map(x => x.split(':').map(Number))); for (const k of more) m.set(k, (m.get(k) ?? 0) + 1); p[3] = [...m].sort((x, y) => x[0] - y[0]).map(x => x.join(':')).join(','); g.stores.set(a, p.join('|')); } }
+  for (const n of each('(')) { const [a, y] = once(n, (k, b) => { const at = i => i32(b, i * 4); return [person(k), { grown: Array.from({ length: 8 }, (_, i) => at(i)), known: !!at(8), things: at(9), orderDay: at(10), orders: at(11), helpDay: at(12), helpedDay: at(13), helped: at(14), gave: at(15), gaveWeek: at(16), owed: b.length >= 72 ? at(17) : 0 }]; }); g.yards.set(a, y); }
+  const hall = one(')'); if (hall) g.town = Object.fromEntries(['seed', 'week', 'crop', 'goal', 'given', 'stage', 'givers', 'lastGoal', 'lastGiven', 'reached', 'days', 'took', 'since', 'began', 'done'].map((n, i) => [n, i * 4 < hall.length ? i32(hall, i * 4) : 0]));
   g.oven = all('o').sort(([a], [b]) => number(a) - number(b)).map(([, b]) => (b[0] === 1 ? ['harvest', who(b, 1), [...b.subarray(33, 41)]] : ['cook', who(b, 1), i32(b, 33), b[37] === 255 ? null : b[37], [...b.subarray(38, 41)]]));
   // Fronk
   const pup = one('p'); if (pup) { const letters = i32(pup, 20); g.pet = { n: i32(pup, 0), born: i32(pup, 4), name: letters ? pup.toString('latin1', 96, 96 + letters) : null, by: letters ? who(pup, 64) : null, food: i32(pup, 8), last: none(pup, 32) ? null : who(pup, 32), meals: i32(pup, 12) }; for (const [k, b] of all('e')) if (i32(b, 0) === g.pet.n) g.feeders.set(person(k), i32(b, 4)); }
@@ -113,7 +129,7 @@ export function eventsOf(logs, about = {}) {
   const out = [];
   for (const text of logs) {
     const b = Buffer.from(text, 'hex'); let at = 0;
-    const u8 = () => b[at++], n32 = () => i32(b, (at += 4) - 4), n64 = () => i64(b, (at += 8) - 8), b64 = () => String(big(b, (at += 8) - 8)), a = () => who(b, (at += 32) - 32), bytes = n => b.subarray(at, (at += n)), goods = what => { const x = String(goodsAt(what, b, at)); at += what === 0 ? 54 : what === 3 ? 8 : 4; return x; };
+    const u8 = () => b[at++], n32 = () => i32(b, (at += 4) - 4), n64 = () => i64(b, (at += 8) - 8), b64 = () => String(big(b, (at += 8) - 8)), a = () => who(b, (at += 32) - 32), bytes = n => b.subarray(at, (at += n)), goods = what => { const x = String(goodsAt(what, b, at)); at += what === 0 ? 54 : what >= 3 ? 8 : 4; return x; };
     while (at < b.length) {
       const type = u8(); let e = null;
       if (type === 1) { const address = a(), spot = u8(), tile = u8(), wide = !!u8(), bait = u8(), won = u8(), boon = u8(), f = u8(), species = u8(), weight = n32(), points = n32(), junk = u8(), no = n32(); e = { type: 'fish', address, spot, tile, wide, won, ...(boon && { boon }), ...(f & 1 && { near: true }), ...(junk !== 255 && { junk }), ...(species !== 255 && { species, weight, points, ...(f & 2 && { lunker: true }), ...(f & 4 && { first: true }), ...(f & 8 && { record: true }), ...(f & 16 && { shiny: about.round ?? true }), ...(f & 64 && { trophy: no }) }), bait }; if (f & 32) out.push({ type: 'hat', address }); }
@@ -153,6 +169,12 @@ export function eventsOf(logs, about = {}) {
       else if (type === 68) e = { type: 'grown', address: a(), id: n32(), temper: u8(), stat: u8() };
       else if (type === 69) e = { type: 'ill', address: a(), id: n32(), ill: u8() };
       else if (type === 70) e = { type: 'medicine', address: a(), id: n32(), ill: u8(), how: u8() };
+      else if (type === 71) e = { type: 'littlerun', address: a(), id: n32(), race: n32(), place: u8(), of: u8() };
+      else if (type === 72) e = { type: 'crowned', address: a(), id: n32(), place: u8(), no: n32() };
+      else if (type === 73) e = { type: 'trip left', no: n32(), packers: n32(), size: n32() };
+      else if (type === 74) e = { type: 'postcard', no: n32(), place: u8() };
+      else if (type === 75) e = { type: 'trip over', no: n32() };
+      else if (type === 76) e = { type: 'combined', address: a(), charm: u8() };
       else break; // a newer app says things this version hasn't heard of, and nobody knows how long they are. The rest of this line is left out, and everything else goes on
       out.push(e);
     }
@@ -178,9 +200,10 @@ const SENDS = {
   cast: o => [1, o.spot, o.tile, o.wide ? 1 : 0, o.bait], casts: o => [6, o.spot, o.tile, o.wide ? 1 : 0, o.bait, o.times & 255, o.times >> 8], nocast: () => [7], rod: o => [2, o.level], bait: o => [3, o.bait === 1 ? 0 : o.bait - 2, o.count], givefish: o => [4, n32(o.fish), key(o.to)], release: o => [5, n32(o.fish)],
   move: o => [10, n32(o.turn), o.monster - NEW, o.move], farm: o => [11, o.crop, mask(o.mask)], compost: o => [12, o.field, o.crop, n32(o.fish)], rent: o => [13, o.field], cook: o => [14, n32(o.pet), o.fish, n32(o.trophy), o.first, o.second, o.third],
   heap: o => [15, o.field, ...list(o.list)], order: o => [16, o.order], help: o => [17, key(o.to)], putup: o => [18, o.thing], gift: o => [19, ...list(o.list)],
-  feed: o => [20, n32(o.pet)], christen: o => [21, n32(o.pet), Buffer.from(o.name)], sell: o => [30, o.what, n32(o.item), n64(o.price)], unsell: o => [31, n32(o.listing)], buy: o => [32, n32(o.listing)], offer: o => [33, n32(o.listing)], unoffer: o => [34, n32(o.listing)], accept: o => [35, n32(o.listing), n64(o.price), key(o.to)],
+  feed: o => [20, n32(o.pet)], christen: o => [21, n32(o.pet), Buffer.from(o.name)], sell: o => [30, o.what, n32(o.item), n64(o.price), ...(o.what === 4 ? [n32(o.many)] : [])], unsell: o => [31, n32(o.listing)], buy: o => [32, n32(o.listing), ...(o.many > 1 ? [n32(o.many)] : [])], offer: o => [33, n32(o.listing)], unoffer: o => [34, n32(o.listing)], accept: o => [35, n32(o.listing), n64(o.price), key(o.to)],
   bid: o => [36, n32(o.auction)], wear: o => [37, n32(o.hat)], post: o => [40, n32(o.parent), Buffer.from(o.text)], tip: o => [41, n32(o.post)], flag: o => [42, n32(o.post), o.on ? 1 : 0], paint: o => [43, ...o.pixels.map(([p, c]) => Buffer.from([p & 255, p >> 8, c]))], icon: o => [44, o.icon, ...(o.proof ? [n32(o.proof)] : [])],
-  egg: () => [50], hatch: o => [51, n32(o.egg)], nourish: o => [52, n32(o.id), o.food, n32(o.trophy)], cuddle: o => [53, n32(o.id)], drill: o => [54, n32(o.id), o.stat, o.hard ? 1 : 0], callit: o => [55, n32(o.id), Buffer.from(o.name)], race: o => [56, n32(o.id)], fight: o => [57, n32(o.id), ...o.plan], goodbye: o => [58, n32(o.id)], bed: o => [59, n32(o.id), o.on ? 1 : 0], warmmeal: o => [60, n32(o.id), o.fish, o.first, o.second, o.third], medicine: o => [61, n32(o.id), o.fish, o.third], setfree: o => [62, n32(o.egg)],
+  egg: () => [50], hatch: o => [51, n32(o.egg)], nourish: o => [52, n32(o.id), o.food, n32(o.trophy)], cuddle: o => [53, n32(o.id)], drill: o => [54, n32(o.id), o.stat, o.hard ? 1 : 0], callit: o => [55, n32(o.id), Buffer.from(o.name)], race: o => [56, n32(o.id)], fight: o => [57, n32(o.id), ...o.plan], goodbye: o => [58, n32(o.id)], bed: o => [59, n32(o.id), o.on ? 1 : 0], warmmeal: o => [60, n32(o.id), o.fish, o.first, o.second, o.third], medicine: o => [61, n32(o.id), o.fish, o.third], setfree: o => [62, n32(o.egg)], little: o => [63, n32(o.id)],
+  pack: o => [64, ...list(o.list)], charm: o => [65, n32(o.id), o.charm], combine: o => [66, o.charm],
 };
 export const GAME_KINDS = Object.keys(SENDS), NOW_KINDS = ['cast', 'casts', 'move'];
 /** An action as the pages know it, as the bytes the app wants. */
@@ -195,11 +218,11 @@ export function opFrom(data, amount) {
       case 14: return { kind: 'cook', pet: n(1), fish: b[5], trophy: n(6), first: b[10], second: b[11], third: b[12] };
       case 15: return { kind: 'heap', field: b[1], list: listAt(b, 2) }; case 16: return { kind: 'order', order: b[1] }; case 17: return b.length === 33 ? { kind: 'help', to: to(1) } : null; case 18: return { kind: 'putup', thing: b[1] }; case 19: return { kind: 'gift', list: listAt(b, 1) };
       case 20: return { kind: 'feed', pet: n(1) }; case 21: return { kind: 'christen', pet: n(1), name: b.toString('latin1', 5) };
-      case 30: return { kind: 'sell', what: b[1], item: n(2), price: i64(b, 6) }; case 31: return { kind: 'unsell', listing: n(1) }; case 32: return { kind: 'buy', listing: n(1) }; case 33: return { kind: 'offer', listing: n(1) }; case 34: return { kind: 'unoffer', listing: n(1) }; case 35: return { kind: 'accept', listing: n(1), price: i64(b, 5), to: to(13) };
+      case 30: return { kind: 'sell', what: b[1], item: n(2), price: i64(b, 6), ...(b[1] === 4 && { many: n(14) }) }; case 31: return { kind: 'unsell', listing: n(1) }; case 32: return { kind: 'buy', listing: n(1), ...(b.length > 5 && { many: n(5) }) }; case 33: return { kind: 'offer', listing: n(1) }; case 34: return { kind: 'unoffer', listing: n(1) }; case 35: return { kind: 'accept', listing: n(1), price: i64(b, 5), to: to(13) };
       case 36: return { kind: 'bid', auction: n(1) }; case 37: return { kind: 'wear', hat: n(1) }; case 40: return { kind: 'post', parent: n(1), text: b.toString('utf8', 5) }; case 41: return { kind: 'tip', post: n(1) }; case 42: return { kind: 'flag', post: n(1), on: !!b[5] };
       case 43: return { kind: 'paint', pixels: Array.from({ length: (b.length - 1) / 3 }, (_, i) => [b.readUInt16LE(1 + i * 3), b[3 + i * 3]]) }; case 44: return { kind: 'icon', icon: b[1], ...(b.length === 6 && { proof: n(2) }) };
       case 50: return { kind: 'egg' }; case 51: return { kind: 'hatch', egg: n(1) }; case 52: return { kind: 'nourish', id: n(1), food: b[5], trophy: n(6) }; case 53: return { kind: 'cuddle', id: n(1) }; case 54: return { kind: 'drill', id: n(1), stat: b[5], hard: !!b[6] }; case 55: return { kind: 'callit', id: n(1), name: b.toString('latin1', 5) }; case 56: return { kind: 'race', id: n(1) }; case 57: return { kind: 'fight', id: n(1), plan: [...b.subarray(5, 11)] }; case 58: return { kind: 'goodbye', id: n(1) }; case 59: return { kind: 'bed', id: n(1), on: !!b[5] }; case 60: return { kind: 'warmmeal', id: n(1), fish: b[5], first: b[6], second: b[7], third: b[8] }; case 61: return { kind: 'medicine', id: n(1), fish: b[5], third: b[6] };
-      case 62: return { kind: 'setfree', egg: n(1) };
+      case 62: return { kind: 'setfree', egg: n(1) }; case 63: return { kind: 'little', id: n(1) }; case 64: return { kind: 'pack', list: listAt(b, 1) }; case 65: return { kind: 'charm', id: n(1), charm: b[5] }; case 66: return b.length === 2 ? { kind: 'combine', charm: b[1] } : null;
       default: return null;
     }
   } catch { return null; }

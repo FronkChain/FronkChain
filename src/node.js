@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { isAddress, isWeak, newKey, sign } from './crypto.js';
 import { OLD_GAMES } from './movein.js';
+import { GAMES_NEWS } from './gamesnews.js';
 import { Chain, decodePost, drawSeveral, SHELVES, FIELDS, genuine, electMiner, encodePost, formatAmount, agreeValid, inboxAddress, makeAgree, makeBlocks, makeConsent, makeProof, agreeSigned, MIN_LOCK, makeCheck, makeSwiftBlocks, MAIL_LIFE, MOVE_SAFE, MOVE_TIME, UNIT, opId, makeOp, MILESTONE, RETIRE_AT, MAX_SUPPLY, opText, parseAmount, FEE, together, unbundle } from './chain.js';
 import * as checkpoint from './checkpoint.js';
 import * as copies from './copies.js';
@@ -35,13 +36,17 @@ import { gather, rebuild } from './lookup.js';
 import { foodName, prepareRanch, RANCH_KINDS, boutView, fronklingView, raceView, ranchCard, ranchNeeds, ranchNews, ranchNotices, ranchResults, ranchSoon, ranchView } from './ranchview.js';
 import { asCall, dressed, isGame, seen, shownBlock, suiteOf } from './suite.js';
 import * as rules from './fronkonomy.js';
+import { farmLevel, fishWay, RODS_AT } from './levels.js';
+import { isCounted, kindOfFish, LOT, lotName, lotOf, roomFor, roomTaken, spare } from './trophies.js';
 import * as farm from './farm.js';
 import * as apps from './apps.js';
 import { cleanServer, hostOf, tryServer } from './servers.js';
-import { helpNotices, prepareVillage, THINGS, thing, VILLAGE_KINDS, villageView } from './village.js';
-import { farmCard, farmNews, farmNotices, farmResults, farmView, hatOf, kitchenView, marketView, mealName, soldName } from './farmview.js';
+import { bagOf, charmOf, goodDay, PLACES, prepareTrip, TRIP_KINDS, tripView } from './trips.js';
+import { canHelp, growingFields, helpNotices, prepareVillage, THINGS, thing, VILLAGE_KINDS, villageView } from './village.js';
+import { farmCard, farmNews, farmNotices, farmResults, farmView, hatOf, kitchenView, MARKET_NEWS, marketView, mealName, soldName } from './farmview.js';
 const { BUNDLE } = history;
 import { Invites } from './invites.js';
+import { cannot, DEVICE, download, released, stage, undone } from './updater.js';
 import { compare, DOWNLOAD, encodeNotice, encodePin, LASTS, makeNotice, makePin, readNotice, readPin } from './update.js';
 
 const QUEUE = 5000, PER_SENDER = 200, UNFUNDED = 500; // transfers kept waiting
@@ -54,6 +59,9 @@ const SHARE_TURN = 3 * 3600, SHARE_FOR = 6000; // seconds each has for posting a
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DAILY = 1100;   // blocks: about a day
 const JOURNAL = 3 * DAILY + 100;
+/** What came out of one cast, with everything's name. */
+const asCaught = (x, height, time) => ({ ...x, height, time, spot: SPOTS[x.spot].name, junk: JUNK[x.junk], ...(x.species !== undefined && { name: fishName(x), rarity: SPECIES[x.species].rarity, size: formatWeight(x.weight) }) });
+const castRow = ({ height, name, size, points, junk, boon, near, won, spot, tile, wide, species, shiny }) => ({ height, name, shiny, species, tier: SPECIES[species]?.rarity ?? null, size, points, junk, spot, square: won ?? null, own: tile ?? null, wide: !!wide, hit: tile !== undefined && won != null ? (won === tile ? 'own' : covers(tile, wide).includes(won) ? 'near' : null) : boon ? (near ? 'near' : 'own') : null });
 const BIG_SALE = 50n * UNIT; // makes the newspaper's front page
 const CLOSES = 7;       // days whose last block we remember. The full history has all of them
 const DAY_POTS = { cup: 'the season’s cup on the ranch', fishpot: 'the fishing pot', fightpot: 'the battle pot', harvestpot: 'the harvest pot', seasonpot: 'the fishing season’s pot', growpot: 'the farm season’s pot' };
@@ -81,11 +89,13 @@ const SIGNING = new Set(['block', 'fees', 'check', 'agree', 'maker']); // what a
 /** Compares secrets without giving away how much of a guess was right. */
 const same = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x ?? '')).digest(); return typeof a === 'string' && crypto.timingSafeEqual(h(a), h(b)); };
 const json = v => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x));
+/** Which place somebody has by points, or null without any. */
+const placeIn = (l, a) => { const n = l.find(x => x[0] === a)?.[1] ?? 0; return n ? l.filter(x => x[1] > n).length + 1 : null; };
 /** What a line about a newer kind of action needs to say. */
 const extras = op => ({ app: op.app || undefined, pet: op.pet, turn: op.turn, monster: op.monster, move: op.move, post: op.post, on: op.on, parent: op.parent, text: op.text, squares: op.pixels?.length, spot: SPOTS[op.spot]?.name, bait: op.kind === 'bait' ? baitName(op.bait) : op.bait ? tackleName(op.bait) : undefined, level: op.level, count: op.count, times: op.times, fish: ['givefish', 'release'].includes(op.kind) ? op.fish : undefined, icon: ICONS[op.icon], ...farmExtras(op) });
 /** What the newest actions were about, in words. */
 const farmExtras = op => (op.kind === 'farm' ? { plots: op.planted === null ? undefined : op.planted ?? farm.plotsIn(op.mask).length, some: op.planted === null || undefined, crop: op.crop === farm.NOTHING ? null : farm.CROPS[op.crop].name } : op.kind === 'compost' || op.kind === 'rent' ? { field: op.field + 1 } : op.kind === 'cook' ? { crops: [op.first, op.second, op.third].map(farm.cropName), pan: op.fish === farm.NOTHING ? null : SPECIES[op.fish].name, trophy: op.trophy || null }
-  : op.kind === 'sell' ? { goods: farm.GOODS[op.what], ask: formatAmount(BigInt(op.price)), item: op.item } : op.kind === 'accept' ? { listing: op.listing, ask: formatAmount(BigInt(op.price)) } : ['buy', 'unsell', 'offer', 'unoffer'].includes(op.kind) ? { listing: op.listing } : op.kind === 'bid' ? { auction: op.auction } : op.kind === 'wear' ? { hat: op.hat } : RANCH_KINDS.includes(op.kind) ? { id: op.id, egg: op.egg, stat: op.stat, ate: op.kind === 'nourish' ? foodName(op) : undefined } : op.kind === 'heap' ? { field: op.field + 1, list: said(op.list) } : op.kind === 'gift' ? { list: said(op.list) } : op.kind === 'order' ? { order: op.order + 1 } : op.kind === 'putup' ? { thing: THINGS[op.thing]?.name } : {});
+  : op.kind === 'sell' ? { goods: op.what === LOT ? lotOf(op.item).kind : farm.GOODS[op.what], ...(op.what === LOT && { batch: lotName(`${op.item}:${op.many}`) }), ask: formatAmount(BigInt(op.price)), item: op.item } : op.kind === 'accept' ? { listing: op.listing, ask: formatAmount(BigInt(op.price)) } : ['buy', 'unsell', 'offer', 'unoffer'].includes(op.kind) ? { listing: op.listing } : op.kind === 'bid' ? { auction: op.auction } : op.kind === 'wear' ? { hat: op.hat } : RANCH_KINDS.includes(op.kind) ? { id: op.id, egg: op.egg, stat: op.stat, ate: op.kind === 'nourish' ? foodName(op) : undefined } : op.kind === 'heap' ? { field: op.field + 1, list: said(op.list) } : op.kind === 'gift' || op.kind === 'pack' ? { list: said(op.list) } : op.kind === 'charm' || op.kind === 'combine' ? { charm: op.charm ? charmOf(op.charm)?.name : null, id: op.id } : op.kind === 'order' ? { order: op.order + 1 } : op.kind === 'putup' ? { thing: THINGS[op.thing]?.name } : {});
 const said = l => l.slice(0, 4).map(([c, n]) => { try { return `${n} × ${thing(c)}`; } catch { return ''; } }).filter(Boolean).join(', ') + (l.length > 4 ? ' and more' : '');
 /** What brings somebody FRONK without them doing anything in that block. These get a line of their own in the activity. */
 const HAT_SOON = 900; // seconds before the end of the hat auction in which the bell says so
@@ -381,6 +391,10 @@ export class FronkNode {
     // address, and an open page would hand it the key. By the time we're back, that key is worth nothing.
     const letters = n => Array.from(crypto.randomBytes(n), x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join('');
     this.key = crypto.randomBytes(32).toString('hex'); this.store.write('access.json', { key: this.key });
+    // The page that pressed Update got a secret before we stopped. It gets the new key by showing that it has the
+    // secret, without ever sending it: whoever answered in our place meanwhile can't do anything with what it heard.
+    const back = process.env.FRONK_AGAIN === '1' ? (() => { try { return this.store.read('again.json'); } catch { return null; } })() : null; fs.rmSync(path.join(this.store.dir, 'again.json'), { force: true });
+    this.welcome = /^[0-9a-f]{64}$/.test(back?.secret ?? '') && Date.now() < back.until ? { ...back, nonce: crypto.randomBytes(32).toString('hex'), tries: 5 } : null;
     this.code = letters(10);
     this.ticket = { code: letters(20), until: Date.now() + 120_000 }; // for opening the browser ourselves: works once, as others may see which programs were started how
     this.guesses = [];
@@ -478,11 +492,24 @@ export class FronkNode {
     }
     if (news) this.store.write('catches.json', this.catches);
   }
+  /** What a wallet caught before this computer started counting, once the full history is all here. Done once for each. */
+  async fillCatches(address) {
+    this.filled ??= new Set(this.store.read('catches-full.json', []));
+    if (this.filled.has(address) || this.filling || !this.mine(address) || !this.historian || !this.past.have || this.past.since) return;
+    this.filling = true;
+    try {
+      const all = []; let before; do { const x = await this.ask('past', { address, before, n: 500, suite: this.suite, only: 'fish' }); all.push(...x.rows); before = x.more; } while (before);
+      const mine = this.catches[address] ??= {}, from = this.world.refishFrom ?? 0;
+      for (const { height, event: { species, weight } } of all) if (species !== undefined && height >= from && !(mine[species] ??= []).some(([w, h]) => w === weight && h === height)) mine[species].push([weight, height]);
+      for (const k of Object.keys(mine)) mine[k] = mine[k].sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, KEPT);
+      this.store.write('catches.json', this.catches); this.filled.add(address); this.store.write('catches-full.json', [...this.filled]);
+    } catch { /* the history is busy or closed: next time */ } finally { this.filling = false; }
+  }
   /** Somebody's fish by kind, heaviest first: what the chain keeps, and what this computer has seen them catch. */
   catchesOf(address) {
     const kinds = {}, seen = new Set(), add = (species, weight, block, more = {}) => { const id = `${species}:${weight}:${block}`; if (!seen.has(id)) { seen.add(id); (kinds[species] ??= []).push({ weight, block, ...more }); } };
     const leaving = new Map(this.outlook().ready.filter(op => op.kind === 'givefish' && op.from === address).map(op => [op.fish, op.to])), gone = new Set(this.outlook().ready.filter(op => op.kind === 'release' && op.from === address).map(op => op.fish));
-    for (const f of tankOf(this.world, address)) add(f.species, f.weight, f.block, { id: f.id, ...(f.shiny && { shiny: f.shiny }), ...(f.bought && { bought: true }), ...(gone.has(f.id) && { gone: true }), ...(leaving.has(f.id) && { to: { address: leaving.get(f.id), name: this.nameOf(leaving.get(f.id)) } }), by: f.by === address ? null : { address: f.by, name: this.nameOf(f.by) } });
+    for (const f of tankOf(this.world, address)) add(f.species, f.weight, f.block, { id: f.id, ...(f.shiny && { shiny: f.shiny }), ...(f.bought && { bought: true }), ...(spare(this.world, address, f) && { spare: true }), ...(gone.has(f.id) && { gone: true }), ...(leaving.has(f.id) && { to: { address: leaving.get(f.id), name: this.nameOf(leaving.get(f.id)) } }), by: f.by === address ? null : { address: f.by, name: this.nameOf(f.by) } });
     for (const [k, list] of Object.entries(this.catches[address] ?? {})) for (const [w, h] of list) add(Number(k), w, h);
     if (!this.catches[address]) for (const e of this.journal.values()) if (e.h >= this.world.refishFrom) for (const x of e.ev) if (x.type === 'fish' && x.address === address && x.species !== undefined) add(x.species, x.weight, e.h);
     for (const list of Object.values(kinds)) list.sort((a, b) => b.weight - a.weight || a.block - b.block);
@@ -1514,7 +1541,7 @@ export class FronkNode {
       if (!this.world.waiting.has(from)) throw new Error('There is nothing left to claim');
       kind = 'transfer'; to = from; amount = '0.000001';
     } else if (kind === 'transfer' && to === from) throw new Error('You cannot send FRONK to yourself');
-    if (!Object.hasOwn(FIELDS, kind) && !RANCH_KINDS.includes(kind) && !VILLAGE_KINDS.includes(kind) && kind !== 'nocast') throw new Error('Unknown action');
+    if (!Object.hasOwn(FIELDS, kind) && !RANCH_KINDS.includes(kind) && !VILLAGE_KINDS.includes(kind) && !TRIP_KINDS.includes(kind) && kind !== 'nocast') throw new Error('Unknown action');
     if (!isAddress(from)) throw new Error('Choose a wallet first');
     if (kind === 'transfer' && !isAddress(to)) throw new Error('That is not a valid FRONK address');
     if (kind === 'transfer' && isWeak(to)) throw new Error('Nobody owns that address, and anybody could take FRONK sent to it');
@@ -1525,7 +1552,10 @@ export class FronkNode {
       const op = kind === 'nocast' ? { kind, amount: 0n } : { kind: 'casts', spot: Number(more.spot ?? 0), tile: Number(more.tile ?? 12), wide: !!more.wide, bait: Number(more.bait ?? 0), times: n, amount: this.rowPrice(n, more) };
       return this.prepare({ from, ...asCall(op, this.suite) });
     }
+    if (kind === 'little' && !this.newest) throw new Error('Little races open with the next games update');
     if (RANCH_KINDS.includes(kind)) { const { plan: moves, ...rest } = more; return this.prepare({ from, ...asCall({ kind, ...prepareRanch(plan, kind, from, { ...rest, name, plan: moves }) }, this.suite) }); }
+    if (kind === 'help' && this.newest && !growingFields(plan, from)) throw new Error('Plant something at your own farm first');
+    if (TRIP_KINDS.includes(kind)) return this.prepare({ from, ...asCall({ kind, ...prepareTrip(plan, kind, more) }, this.suite) });
     if (VILLAGE_KINDS.includes(kind)) return this.prepare({ from, ...asCall({ kind, ...prepareVillage(plan, kind, from, { ...more, to }) }, this.suite) });
     if (PLAY_KINDS.includes(kind)) return this.preparePlay(plan, { kind, from, to, name, amount, ...more });
     if (kind === 'call' || kind === 'play') { // a play is decided by the ORE round that's going on
@@ -1615,7 +1645,7 @@ export class FronkNode {
   }
 
   /** Farm, kitchen, market and auction. */
-  prepareFarm(plan, kind, from, { crop, plots, field, fish, trophy, crops, what, item, price, listing, auction, hat, amount, to }) {
+  prepareFarm(plan, kind, from, { crop, plots, field, fish, trophy, crops, what, item, price, listing, auction, hat, amount, to, many }) {
     const n = x => { const v = Number(x ?? 0); if (!Number.isSafeInteger(v) || v < 0) throw new Error('Unclear'); return v; }, { NOTHING } = farm;
     if (!plan.refighting(plan.height + 1)) throw new Error(`That opens at block ${plan.refightFrom}`);
     if (kind === 'farm') {
@@ -1632,16 +1662,17 @@ export class FronkNode {
       }
       return { crop: c, mask: farm.toMask(list), amount: list.length ? farm.CROPS[c].price * BigInt(Math.max(0, list.length - own)) : 0n };
     }
-    if (kind === 'compost') return { field: n(field), crop: fish ? NOTHING : n(crop), fish: n(fish), amount: 0n };
+    const one = x => (Number(x) < 0 && Number.isInteger(Number(x)) ? Number(x) : n(x)); // below zero: one of those that are only counted
+    if (kind === 'compost') return { field: n(field), crop: fish ? NOTHING : n(crop), fish: one(fish), amount: 0n };
     if (kind === 'rent') { if (!farm.RENTS[n(field) - 1]) throw new Error('There is no such field'); return { field: n(field), amount: farm.RENTS[n(field) - 1] }; }
-    if (kind === 'cook') { const c = Array.isArray(crops) ? crops.map(n) : []; if (c.length !== farm.INGREDIENTS) throw new Error('A meal takes three crops'); return { pet: plan.pet?.n ?? 1, fish: fish === null || fish === undefined || trophy ? NOTHING : n(fish), trophy: n(trophy), first: c[0], second: c[1], third: c[2], amount: 0n }; }
-    if (kind === 'sell') return { what: n(what), item: n(item), price: Number(parseAmount(price)), amount: 0n };
+    if (kind === 'cook') { const c = Array.isArray(crops) ? crops.map(n) : []; if (c.length !== farm.INGREDIENTS) throw new Error('A meal takes three crops'); return { pet: plan.pet?.n ?? 1, fish: fish === null || fish === undefined || trophy ? NOTHING : n(fish), trophy: one(trophy), first: c[0], second: c[1], third: c[2], amount: 0n }; }
+    if (kind === 'sell') return { what: n(what), item: n(what) ? n(item) : one(item), price: Number(parseAmount(price)), amount: 0n, ...(n(what) === LOT && { many: n(many ?? 1) }) };
     if (kind === 'unsell') return { listing: n(listing), amount: 0n };
-    if (kind === 'buy') { const v = plan.stalls.get(String(n(listing))); if (!v) throw new Error('Somebody else was faster, or it was taken back'); const { price: p } = farm.readStall(v); return { listing: n(listing), amount: p + farm.cut(p) }; }
+    if (kind === 'buy') { const v = plan.stalls.get(String(n(listing))); if (!v) throw new Error('Somebody else was faster, or it was taken back'); const { price } = farm.readStall(v), k = Math.max(1, n(many ?? 1)), p = price * BigInt(k); return { listing: n(listing), amount: p + farm.cut(p), ...(k > 1 && { many: k }) }; }
     if (kind === 'offer') { const p = parseAmount(amount); return { listing: n(listing), amount: p + farm.cut(p) }; }
     if (kind === 'unoffer') return { listing: n(listing), amount: 0n };
     if (kind === 'accept') return { listing: n(listing), to: String(to ?? ''), price: Number(parseAmount(price)), amount: 0n };
-    if (kind === 'release') return { fish: n(fish), amount: 0n };
+    if (kind === 'release') return { fish: one(fish), amount: 0n };
     if (kind === 'bid') return { auction: n(auction ?? plan.auction?.no), amount: parseAmount(amount) };
     return { hat: n(hat), amount: 0n };
   }
@@ -1739,17 +1770,19 @@ export class FronkNode {
     const no = this.suite;
     await this.act({ kind: 'transfer', from, to: this.appInfo(no).address, amount: fund }); await this.act({ kind: 'call', from, app: no, data: '09' });
   }
-  /** Whether the chain's games are the ones this download came with. For about a day around an update they're still the ones before. */
-  get newRules() { return !this.suite || !OLD_GAMES.includes(apps.readApp(this.world, this.suite).code); }
+  /** Which games the chain runs. For about a day around an update they're still the ones before: `newRules` is what 0.17.1 brought, `newest` what this download did. */
+  get gamesNow() { return this.suite ? OLD_GAMES.indexOf(apps.readApp(this.world, this.suite).code) : -1; }
+  get newRules() { return this.gamesNow < 0 || this.gamesNow >= 4; }
+  get newest() { return this.gamesNow < 0; }
   /** For the founder: a newer version of the games that came with this download, if the chain still has the one it follows. */
   gamesUpdate() {
     const no = this.suite, founder = this.genesis.founder; if (this.core || !no || !this.mine(founder)) return null;
     const a = apps.readApp(this.world, no); if (a.by !== founder || !a.open || !OLD_GAMES.includes(a.code)) return null;
     if (!this.world.stacked(this.world.height + 1 + apps.UPDATE_WAIT)) return null; // older versions can't read what these games say, so they may only start once that block has left them behind
-    if (a.next) return { at: a.at };
-    try { return { price: this.newGames(true).price, sending: this.sendingGames ?? null }; } catch { return null; }
+    const { brings } = GAMES_NEWS; if (a.next) return { at: a.at, ...(a.next === this.newGames(true).code && { brings }) };
+    try { return { brings, price: this.newGames(true).price, sending: this.sendingGames ?? null }; } catch { return null; }
   }
-  newGames(only) { const wasm = this.games_ ??= fs.readFileSync(new URL('../fronkonomy/fronkonomy.wasm', import.meta.url)); if (only) return this.gamesPrice ??= (p => ({ pieces: p.length, price: formatAmount(p.reduce((n, x) => n + x.amount + this.world.fee, 0n)) }))(apps.piecesOf(wasm, { app: this.suite, open: true })); return wasm; }
+  newGames(only) { const wasm = this.games_ ??= fs.readFileSync(new URL('../fronkonomy/fronkonomy.wasm', import.meta.url)); if (only) return this.gamesPrice ??= (p => ({ code: p[0].code, pieces: p.length, price: formatAmount(p.reduce((n, x) => n + x.amount + this.world.fee, 0n)) }))(apps.piecesOf(wasm, { app: this.suite, open: true })); return wasm; }
   /** One after another, which takes a few minutes. Asking again after trouble goes on where it stopped. */
   async sendGames() {
     if (this.sendingGames?.on) return; this.sendingGames = { on: true };
@@ -2001,11 +2034,35 @@ export class FronkNode {
   update() {
     const n = this.notice;
     if (!n || compare(n.version, VERSION) <= 0) return null;
-    return { version: n.version, before: n.before || null, left: n.before ? n.before - this.world.height : null, late: !!n.before && this.world.height >= n.before, resting: this.outdated, link: DOWNLOAD, file: n.file, coreFile: this.coreOf(n)?.file ?? null, core: this.core };
+    return { version: n.version, before: n.before || null, left: n.before ? n.before - this.world.height : null, late: !!n.before && this.world.height >= n.before, resting: this.outdated, link: DOWNLOAD, file: n.file, coreFile: this.coreOf(n)?.file ?? null, core: this.core, device: DEVICE, one: !!this.again && !this.cannot_ && !!this.zipOf(n), byHand: this.cannot_ ?? null, busy: this.upgrading?.step ?? null, done: this.upgrading?.done ?? null, trouble: this.upgrading?.trouble ?? (this.undone_ === n.version ? `Version ${n.version} didn’t start here, so the old one went back. You can try again, or update by hand` : null) };
+  }
+  /** The fingerprint of the zip that belongs to this edition. */
+  zipOf(n) { const f = this.core ? this.coreOf(n)?.file : n.file; return f && !/^0+$/.test(f) ? f : null; }
+  /** `root` is the folder this program is in, and `again` stops it and starts the new one. Without them there's no button. */
+  canUpgrade(root, again) { this.root = root; this.cannot_ = cannot(root); this.undone_ = undone(root); this.again = again; }
+  /** One click: get the version in the founder's notice, check that it's the real one, put it in place and start again. */
+  /** For the page that asked for the update, so that it's let in again afterwards. */
+  comeBack() { const secret = crypto.randomBytes(32).toString('hex'); this.store.write('again.json', { secret, until: Date.now() + 15 * 60_000 }); return secret; }
+  async upgrade() {
+    const n = this.notice, u = this.update(), hash = u && this.zipOf(n);
+    if (!u) throw new Error('You have the newest version already');
+    if (!u.one) throw new Error(this.cannot_ ?? 'That doesn’t work here, so update by hand');
+    if (this.upgrading?.step) throw new Error('It’s on its way already');
+    this.upgrading = { step: 'download', done: 0 };
+    try {
+      const bytes = await (this.fetchZip ?? download)(`FronkChain-${n.version}${this.core ? '-Core' : ''}.zip`, n.version, hash, done => { this.upgrading.done = done; });
+      this.upgrading = { step: 'check' }; stage(this.root, bytes, { version: n.version, edition: this.core ? 'core' : 'suite' });
+      this.upgrading = { step: 'restart' }; this.log(`Version ${n.version} is here and it’s the real one. Starting it now.`); await new Promise(r => setTimeout(r, 2500)); await this.again();
+    } catch (e) { this.upgrading = { trouble: e.message }; this.log(`The update didn’t work: ${e.message}`); }
   }
   nag() {
     const u = this.update();
     if (u) this.log(`*** ${u.late ? `Version ${u.version} was needed from block ${u.before}. Until you update, these balances may be wrong${u.resting ? ', and this node rests: it makes no blocks and signs nothing' : ''}` : `Version ${u.version} is out${u.before ? `, and needed before block ${u.before}` : ''}`}. Get it at ${DOWNLOAD} ***`);
+  }
+  /** What's on GitHub under that version, so that a notice is only sent once everybody can really get it. */
+  async lookAtRelease({ version }) {
+    const v = String(version ?? '').trim(); if (!this.mine(this.genesis.founder)) throw new Error('Only the founder’s wallet can publish an update notice'); if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v)) throw new Error('A version looks like 0.12.0');
+    const get = this.fetchRelease ?? released, suite = await get(`FronkChain-${v}.zip`, v, 'suite'), core = await get(`FronkChain-${v}-Core.zip`, v, 'core').catch(e => ({ trouble: e.message })); return { version: v, suite, core };
   }
   async announce({ version, before, file, coreFile }) {
     const key = this.mine(this.genesis.founder);
@@ -2115,6 +2172,12 @@ export class FronkNode {
       ...ev.filter(x => x.type === 'hat sold').map(x => (x.address ? `${who(x.address)} won hat no. ${x.no} for ${formatAmount(x.amount)} FRONK` : `Nobody bid on hat no. ${x.no}`)),
     ] })).sort((a, b) => b.height - a.height);
     return { rows, more: !!full?.more };
+  }
+  /** Somebody's casts from before block `before`, from the full history. The first fishing game had other fish, so it ends where this one began. */
+  async castsBefore(address, before) {
+    if (!isAddress(address)) throw new Error('Enter a full address');
+    const { rows, more } = await this.ask('past', { address, before, n: 100, suite: this.suite, only: 'fish' }), from = this.world.refishFrom ?? 0, list = rows.filter(x => x.height >= from);
+    return { rows: list.map(x => castRow(asCaught(x.event, x.height, x.time))), more: list.length === rows.length ? more : null };
   }
   /** One line per block, newest first, for the explorer. */
   /** Older blocks than those, from the full history. */
@@ -2226,7 +2289,7 @@ export class FronkNode {
         paid: formatAmount(b.paid.filter(p => p[1] === 'agree' || p[1] === 'maker').reduce((n, p) => n + p[2], 0n)),
       })),
       miners: miners.map(([address, , n]) => ({ ...who(address), amount: formatAmount(n + (extra.get(address) ?? 0n)), bonus: extra.has(address) ? formatAmount(extra.get(address)) : null })),
-      events: (b.events ?? []).map(e => (e.type === 'party shared' ? { type: e.type, ...who(e.address), people: e.people, first: e.first, fronk: formatAmount(e.amount) } : { ...e, ...(e.address && who(e.address)), ...(e.type === 'fish' && { junk: JUNK[e.junk] }), ...(e.species !== undefined && e.weight !== undefined && { what: `${fishName(e)}, ${formatWeight(e.weight)}` }), ...(['fishpot', 'fightpot', 'seasonpot', 'harvestpot', 'growpot', 'hat sold'].includes(e.type) && e.amount !== undefined && { fronk: formatAmount(e.amount) }), ...(e.type === 'golden' && { what: farm.cropName(farm.GOLD + e.crop) }), ...(e.type === 'sold' && { what: soldName(e).name, fronk: formatAmount(e.price), buyer: { address: e.by, name: this.nameOf(e.by) } }) })),
+      events: (b.events ?? []).map(e => (e.type === 'party shared' ? { type: e.type, ...who(e.address), people: e.people, first: e.first, fronk: formatAmount(e.amount) } : { ...e, ...(e.address && who(e.address)), ...(e.type === 'fish' && { junk: JUNK[e.junk] }), ...(e.species !== undefined && e.weight !== undefined && { what: `${fishName(e)}, ${formatWeight(e.weight)}` }), ...(['fishpot', 'fightpot', 'seasonpot', 'harvestpot', 'growpot', 'hat sold'].includes(e.type) && e.amount !== undefined && { fronk: formatAmount(e.amount) }), ...(e.type === 'golden' && { what: farm.cropName(farm.GOLD + e.crop) }), ...(e.type === 'postcard' && (({ name, line, good }) => ({ name, line, good }))(PLACES[e.place - 1])), ...(e.type === 'sold' && { what: soldName(e).name, fronk: formatAmount(e.price), buyer: { address: e.by, name: this.nameOf(e.by) } }) })),
       ops: b.ops.map(op => ({ kind: op.kind, ...extras(op), claimed: op.name, from: who(op.from), to: who(op.to), amount: formatAmount(op.amount) })),
     };
   }
@@ -2249,7 +2312,7 @@ export class FronkNode {
       blocks: blocks.filter(b => b.producer === address).length, signed: blocks.filter(b => b.paid.some(p => p[0] === address && p[1] === 'agree')).length,
       meals: chain.feeders.get(address) ?? 0, socks: chain.socks.get(address) ?? null, hat: chain.hats.get(address) ?? null, icon: iconOf(chain, address, this.hasOre(address)), pixels: chain.artists.has(address) ? [...chain.wall.values()].filter(v => readPixel(v).artist === chain.artists.get(address)).length : 0,
       posts: [...chain.forum].filter(([, v]) => readPost(v).by === address).length, tips: formatAmount([...chain.tips].reduce((n, [id, x]) => (chain.forum.has(id) && readPost(chain.forum.get(id)).by === address ? n + x : n), 0n)),
-      side: SIDES[sideOf(address)], fought: record(chain, address), badges: this.badges(address), farm: farmCard(chain, address), ranch: ranchCard(chain, address), fishing: chain.anglers.has(address) ? this.anglerCard(address) : null,
+      side: SIDES[sideOf(address)], fought: record(chain, address), tickets: chain.fightPot?.of?.get(address) ?? 0, packed: chain.trip ? (b => ({ points: b.points, keepsakes: b.charms.reduce((n, x) => n + x, 0) }))(bagOf(chain, address)) : null, badges: this.badges(address), thirsty: chain.farms?.has(address) ? canHelp(this.outlook().chain, address) : 0, farm: farmCard(chain, address), ranch: ranchCard(chain, address), fishing: chain.anglers.has(address) ? this.anglerCard(address) : null,
       earned: { ...Object.fromEntries(Object.entries(earned).map(([k, n]) => [k, formatAmount(n)])), making: formatAmount(earned.block + earned.fees), checking: formatAmount(earned.check + earned.agree + earned.maker) },
     };
   }
@@ -2296,7 +2359,7 @@ export class FronkNode {
       ['battle', 'Into battle', 'Send a battle move', moves > 0], ['battle', 'Knockout', 'Land a knockout', kos > 0], ['battle', 'Heavyweight', 'Land 10 knockouts', kos >= 10],
       ['people', 'Known by name', 'Have a public name', !!chain.publicName(address)], ['people', 'Warm feet', 'Earn a pair of alpaca socks', chain.socks.has(address)], ['people', 'Artist', 'Paint on the pixel wall', chain.artists.has(address)],
       ['node', 'Locked in', 'Lock FRONK to help run the network', chain.locked.has(address)], ['node', 'Linked', 'Link mining to a node', chain.links.has(address) || !!chain.minerFor(address)],
-      ...(f => [['farm', 'Green fingers', 'Bring in your first harvest', f.harvested > 0], ['farm', 'Gold rush', 'Grow a golden crop', f.golden > 0], ['farm', 'Halfway there', 'Reach farming level 50', farm.level(f.xp) >= 50], ['farm', 'Master farmer', 'Reach farming level 99', farm.level(f.xp) >= 99], ['farm', 'Chef', 'Cook 25 meals for Fronk', f.meals >= 25], ['people', 'One of a kind', 'Own a hat that nobody else has', [...chain.wardrobe.values()].some(v => farm.readHat(v).owner === address)]])(farm.farmer(chain, address)),
+      ...(f => [['farm', 'Green fingers', 'Bring in your first harvest', f.harvested > 0], ['farm', 'Gold rush', 'Grow a golden crop', f.golden > 0], ['farm', 'Halfway there', 'Reach farming level 50', farmLevel(chain, f.xp) >= 50], ['farm', 'Master farmer', 'Reach farming level 99', farmLevel(chain, f.xp) >= 99], ['farm', 'Chef', 'Cook 25 meals for Fronk', f.meals >= 25], ['people', 'One of a kind', 'Own a hat that nobody else has', [...chain.wardrobe.values()].some(v => farm.readHat(v).owner === address)]])(farm.farmer(chain, address)),
       ...(chain.hats.has(address) ? [['fish', 'Hats off', 'Caught HHC', true]] : []), ...(caught(HAWG) ? [['fish', 'Hog wild', 'Caught HaWG', true]] : []), ...(caught(SHIBA) ? [['fish', 'Good boy', 'Caught the Shiny Shiba', true]] : []), ...(caught(MERMAID) ? [['fish', 'A tale to tell', 'Caught the Mermaid', true]] : []), ...(caught(BLOBBY) ? [['fish', 'Under pressure', 'Caught Mr Blobby', true]] : []),
       // Secrets: nobody hears that there is such a thing until they have it.
       ...[
@@ -2378,7 +2441,7 @@ export class FronkNode {
   /** Whoever is feeding him or cooking for him right now, which takes a minute or two. `enough`: even if it burns, he isn't starving afterwards, so nobody else has to do it too. */
   cooks() {
     const { world: chain } = this, { pet } = chain; if (!pet) return []; const has = pet.food * 100 / FULL, row = (a, species, crops, fills) => ({ address: a, name: crops ? mealName(species, crops) : null, enough: has + fills >= 20 });
-    const trophy = (a, no) => tankOf(chain, a).find(f => f.id === no)?.species ?? null, dish = (a, species, crops) => row(a, species, crops, Math.floor(farm.mealFills(species, crops) / 2));
+    const trophy = (a, no) => kindOfFish(chain, a, no), dish = (a, species, crops) => row(a, species, crops, Math.floor(farm.mealFills(species, crops) / 2));
     return [...(chain.oven ?? []).filter(x => x[0] === 'cook' && x[2] === pet.n).map(([, a, , species, crops]) => dish(a, species, crops)),
       ...this.outlook().ready.filter(o => ['cook', 'feed'].includes(o.kind) && o.pet === pet.n).map(o => (o.kind === 'feed' ? row(o.from, null, null, MEAL * 100 / FULL) : dish(o.from, o.trophy ? trophy(o.from, o.trophy) : o.fish === farm.NOTHING ? null : o.fish, [o.first, o.second, o.third])))];
   }
@@ -2389,7 +2452,7 @@ export class FronkNode {
     const best = [...chain.feeders].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
     return {
       n: pet.n, name: petName(pet), named: !!pet.name, namedBy: who(pet.by), born: pet.born, age, food: Math.max(0, Math.round(pet.food * 1000 / FULL) / 10), left: Math.ceil(pet.food / eats),
-      meals: pet.meals, last: who(plan.pet?.n === pet.n ? plan.pet.last : pet.last), full: (plan.pet?.food ?? pet.food) > FULL - MEAL, grown: age >= WEEK, week: Math.max(0, WEEK - age), hungrier: eats - 100,
+      meals: pet.meals, last: who(plan.pet?.n === pet.n ? plan.pet.last : pet.last), full: (plan.pet?.food ?? pet.food) > FULL - MEAL, grown: age >= WEEK, sky: chain.fishDay?.weather ?? 0, trip: tripView(this, isAddress(address) ? address : this.wallets[0].address), week: Math.max(0, WEEK - age), hungrier: eats - 100,
       christening: ready.filter(op => op.kind === 'christen' && op.pet === pet.n).map(op => ({ by: who(op.from), as: op.name }))[0] ?? null,
       // Meals that are paid for and on Solana, but not in a block yet.
       coming: ready.filter(op => op.kind === 'feed' && op.pet === pet.n).map(op => who(op.from)), after: Math.min(100, Math.max(0, Math.round((plan.pet?.n === pet.n ? plan.pet.food : pet.food) * 1000 / FULL) / 10)),
@@ -2445,8 +2508,8 @@ export class FronkNode {
       ? { draw: true, height: e.h, time: e.t, side: x.side, tile: x.tile, trapped: x.trapped, monster: MONSTERS[x.monster].name, next: x.next === undefined ? null : MONSTERS[x.next].name }
       : { ...x, did: x.tiles ? told(x) : null, height: e.h, time: e.t, by: who(x.address), monster: MONSTERS[x.monster].name, throws: !!MONSTERS[x.monster].special, types: MONSTERS[x.monster].types, foe: MONSTERS[x.foe].name, move: MONSTERS[x.monster].moves[x.move].name, fainted: x.fainted.map(m => MONSTERS[m].name) }))).slice(0, 12);
     return {
-      turn: b.turn, side: b.side, ko: b.ko, teams: board ? b.on.map(x => [show(x)]) : b.teams.map(t => t.map(show)), trap: b.trap, auto: Math.max(0, turnBlocks(chain) - (chain.height - b.since)), autoIn: turnBlocks(chain), price: formatAmount(movePrice(b)), log,
-      pot: chain.fightPot && { amount: formatAmount(chain.fightPot.amount), left: dayLeft(chain), tickets: chain.fightPot.tickets, mine: chain.fightPot.of.get(mine) ?? 0, last: chain.fightPot.last && { by: who(chain.fightPot.last.by), amount: formatAmount(chain.fightPot.last.amount) } },
+      turn: b.turn, side: b.side, ko: b.ko, bless: (b.bless ?? [0, 0]).map(n => Math.max(0, n)), teams: board ? b.on.map(x => [show(x)]) : b.teams.map(t => t.map(show)), trap: b.trap, auto: Math.max(0, turnBlocks(chain) - (chain.height - b.since)), autoIn: turnBlocks(chain), price: formatAmount(movePrice(b)), log,
+      pot: chain.fightPot && { amount: formatAmount(chain.fightPot.amount), left: dayLeft(chain), tickets: chain.fightPot.tickets, mine: chain.fightPot.of.get(mine) ?? 0, players: chain.fightPot.of.size, best: [...chain.fightPot.of].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 10).map(([a, n]) => ({ ...who(a), n, chance: Math.round(n * 1000 / chain.fightPot.tickets) / 10 })), last: chain.fightPot.last && { by: who(chain.fightPot.last.by), amount: formatAmount(chain.fightPot.last.amount) } },
       lands: wait === null ? this.moveLands(mine) : null, board, best: board && both ? matchup(me.m, foe.m) : 0, wind: b.wind ?? [0, 0], last: board && log[0]?.tiles ? log[0] : null,
       // Who ORE is about to pick, for which side. Every tile has its monster.
       draw: wait === null ? null : { side: wait, before: board && b.on.every(x => !x) }, drawn: board && log[0]?.draw ? log[0] : null, roster: board ? (b.field ? b.field.board.map(m => MONSTERS[m].name) : MONSTERS.slice(NEW, NEW + 25).map(m => m.name)) : null,
@@ -2496,7 +2559,7 @@ export class FronkNode {
   /** The numbers behind one angler, and their trophies with the best first. */
   anglerCard(address) {
     const { angler } = this.water, COLLECTION = this.collection, a = angler(this.world, address), secret = MYTHICS.filter(i => hasSeen(a.seen, i)).length, show = (species, weight) => ({ species, name: SPECIES[species].name, rarity: RARITY[SPECIES[species].rarity], size: formatWeight(weight) });
-    return { rod: a.rod, bait: a.bait, casts: a.casts, catches: a.catches, junk: a.junk, wears: a.rod > (this.water.oldPrice ? 1 : MAX_ROD - 1) ? a.since + WEAR - this.world.height - 1 : null, season: a.points, kinds: COLLECTION.filter(i => hasSeen(a.seen, i)).length + secret, of: COLLECTION.length + secret, best: a.best < 0 ? null : show(a.best, a.weight),
+    return { rod: a.rod, place: placeIn([...this.world.anglers.keys()].map(k => [k, angler(this.world, k).points]), address), bait: a.bait, casts: a.casts, catches: a.catches, junk: a.junk, wears: a.rod > (this.water.oldPrice ? 1 : MAX_ROD - 1) ? a.since + WEAR - this.world.height - 1 : null, season: a.points, level: fishWay(this.world, address), trophies: roomTaken(this.world, address) + tankOf(this.world, address).filter(f => f.shiny).length, kinds: COLLECTION.filter(i => hasSeen(a.seen, i)).length + secret, of: COLLECTION.length + secret, best: a.best < 0 ? null : show(a.best, a.weight),
       tank: tankOf(this.world, address).sort((x, y) => worst(y, x)).map(f => ({ id: f.id, ...show(f.species, f.weight), name: fishName(f), ...(f.shiny && { shiny: f.shiny }), block: f.block, by: f.by === address ? null : { address: f.by, name: this.nameOf(f.by) } })) };
   }
   /** The water, as one wallet sees it. */
@@ -2505,12 +2568,14 @@ export class FronkNode {
     const { angler, BAITS, boonOf, CAST_PRICE, leaders, MAX_BAIT, rodPrice, WEATHER } = this.water, COLLECTION = this.collection, now = chain.refishing(height);
     if (!chain.fishing(height)) return { opens: chain.fishFrom, left: chain.fishFrom - chain.height, species: COLLECTION.map(i => SPECIES[i].name) };
     const mine = isAddress(address) ? address : this.wallets[0].address, who = a => a && { address: a, name: this.nameOf(a), yours: !!this.mine(a) }, plan = this.outlook().chain, a = angler(plan, mine), day = chain.fishDay;
-    const sent = this.pending.map(p => ({ ...p, op: this.asGame(p.op) })).filter(p => p.op.from === mine), waiting = sent.find(p => p.op.kind === 'cast' || p.op.kind === 'casts');
-    const news = [...this.journal.values()].filter(e => !now || e.h >= chain.refishFrom).sort((x, y) => y.h - x.h).slice(0, 1500).flatMap(e => e.ev.filter(x => x.type === 'fish').map(x => ({ ...x, height: e.h, time: e.t, by: who(x.address), spot: SPOTS[x.spot].name, junk: JUNK[x.junk], ...(x.species !== undefined && { name: fishName(x), rarity: SPECIES[x.species].rarity, size: formatWeight(x.weight) }) })));
+    const pantry = farm.store(plan, mine).fish, sent = this.pending.map(p => ({ ...p, op: this.asGame(p.op) })).filter(p => p.op.from === mine), waiting = sent.find(p => p.op.kind === 'cast' || p.op.kind === 'casts');
+    const news = [...this.journal.values()].filter(e => !now || e.h >= chain.refishFrom).sort((x, y) => y.h - x.h).slice(0, 1500).flatMap(e => e.ev.filter(x => x.type === 'fish').map(x => ({ ...asCaught(x, e.h, e.t), by: who(x.address) })));
+    this.fillCatches(mine);
+    const mineAll = [...this.journal.values()].filter(e => !now || e.h >= chain.refishFrom).flatMap(e => e.ev.filter(x => x.type === 'fish' && x.address === mine).map(x => asCaught(x, e.h, e.t))).sort((x, y) => y.height - x.height);
     const total = [...chain.scores.values()].reduce((n, x) => n + x, 0), sharing = [...chain.scores].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
     const chance = p => (total ? Math.round(p * 1000 / total) / 10 : 0); // percent
     return {
-      opens: null, you: mine, price: formatAmount(CAST_PRICE), cheap: chain.fightPot ? formatAmount(POND_PRICE) : null, fee: formatAmount(chain.fee), both: now, renews: now ? null : { at: chain.refishFrom, left: chain.refishFrom - chain.height }, veteran: chain.veterans.has(mine), baits: BAITS.map(b => b && { name: b.name, price: formatAmount(b.price), spot: b.spot ?? null }), maxBait: baitRoom(plan), perBuy: MAX_BAIT, maxRod: MAX_ROD, tankSize: tankRoom(chain), inTank: inTank(tankOf(plan, mine)), canRelease: this.lean, cutSecs: this.lean ? null : MOVE_TIME, nextRod: a.rod < MAX_ROD ? formatAmount(rodPrice(a.rod)) : null,
+      opens: null, you: mine, price: formatAmount(CAST_PRICE), cheap: chain.fightPot ? formatAmount(POND_PRICE) : null, fee: formatAmount(chain.fee), both: now, renews: now ? null : { at: chain.refishFrom, left: chain.refishFrom - chain.height }, veteran: chain.veterans.has(mine), baits: BAITS.map(b => b && { name: b.name, price: formatAmount(b.price), spot: b.spot ?? null }), maxBait: baitRoom(plan), perBuy: MAX_BAIT, maxRod: MAX_ROD, tankSize: roomFor(chain), rodLevel: chain.grown && a.rod < MAX_ROD ? RODS_AT[a.rod + 1] : null, inTank: roomTaken(plan, mine), canRelease: this.lean, cutSecs: this.lean ? null : MOVE_TIME, nextRod: a.rod < MAX_ROD ? formatAmount(rodPrice(a.rod)) : null,
       ...this.anglerCard(mine), rod: a.rod, bait: a.bait, buying: this.outlook().ready.filter(op => op.from === mine && (op.kind === 'rod' || op.kind === 'bait')).map(op => (op.kind === 'rod' ? { rod: a.rod } : { bait: baitName(op.bait), id: op.bait, count: op.count })), last: news.find(x => x.address === mine) ?? null, casting: waiting ? { spot: SPOTS[waiting.op.spot].name, tile: waiting.op.tile, wide: waiting.op.wide, block: waiting.op.block } : null, lands: this.castLands(mine), maxCasts: this.rowing || LINES, rows: !!this.rowing,
       line: (l => {
         if (!l || (l.of < 2 && !l.held && !l.why)) return null;
@@ -2525,8 +2590,8 @@ export class FronkNode {
       seasonNow: { pot: now ? formatAmount(chain.seasonPot) : null, prizes: prizesOf(chain).map(x => formatAmount(chain.seasonPot * x / 100n)), no: seasonNow(chain, height), left: seasonLeft(chain), best: leaders(chain, height, Math.max(5, prizesOf(chain).length)).map(([x, p]) => ({ ...who(x), points: p })) },
       pastSeasons: [...chain.seasons].slice(-6).reverse().map(([no, v]) => ({ no: Number(no), best: v.split(' ').map(t => { const [x, p] = t.split(':'); return { ...who(x), points: Number(p) }; }) })),
       caught: now ? this.catchesOf(mine) : {},
-      species: [...COLLECTION, ...MYTHICS.filter(i => hasSeen(a.seen, i) || tankOf(chain, mine).some(f => f.species === i))].map(i => { const s = SPECIES[i], v = chain.records.get(String(i)), r = v && readRecord(v); return { id: i, name: s.name, rarity: s.rarity, rarityName: RARITY[s.rarity], spot: SPOTS[s.spot]?.name ?? 'anywhere', seen: hasSeen(a.seen, i), record: r ? { by: who(r.by), size: formatWeight(r.weight), block: r.block } : null, first: r ? who(r.first) : null }; }),
-      log: news.filter(x => x.species !== undefined).slice(0, 25), lastCasts: news.filter(x => x.address === mine).slice(0, 100).map(({ height, name, size, points, junk, boon, near, won, spot, tile, wide, species, shiny }) => ({ height, name, shiny, species, tier: SPECIES[species]?.rarity ?? null, size, points, junk, spot, square: won ?? null, own: tile ?? null, wide: !!wide, hit: tile !== undefined && won != null ? (won === tile ? 'own' : covers(tile, wide).includes(won) ? 'near' : null) : boon ? (near ? 'near' : 'own') : null })),
+      species: [...COLLECTION, ...MYTHICS.filter(i => hasSeen(a.seen, i) || tankOf(chain, mine).some(f => f.species === i))].map(i => { const s = SPECIES[i], small = now && farm.pantryFish(i) ? pantry : null, more = chain.grown && isCounted(i) ? pantry.get(i) ?? 0 : null, v = chain.records.get(String(i)), r = v && readRecord(v); return { id: i, name: s.name, rarity: s.rarity, rarityName: RARITY[s.rarity], spot: SPOTS[s.spot]?.name ?? 'anywhere', seen: hasSeen(a.seen, i), have: small ? small.get(i) ?? 0 : null, ...(more !== null && { more }), record: r ? { by: who(r.by), size: formatWeight(r.weight), block: r.block } : null, first: r ? who(r.first) : null }; }),
+      log: news.filter(x => x.species !== undefined).slice(0, 25), lastCasts: mineAll.slice(0, 100).map(castRow), olderCasts: !!(this.historian && this.past.have), remembers: JOURNAL,
     };
   }
   /** Which block a cast sent now is decided in, and the one that's waiting. */
@@ -2540,7 +2605,7 @@ export class FronkNode {
     const least = Number(quieted.find(x => /^catch\d$/.test(x))?.slice(5) ?? 0); // the rarity somebody wants to hear about, or 0 for what's usual here
     const { world: chain } = this, own = a => !!a && (!!this.mine(a) || a === outside), who = a => ({ address: a, name: this.nameOf(a) }), out = [];
     for (const e of this.journal.values()) {
-      const add = (kind, more) => out.push({ kind, height: e.h, time: e.t, fresh: e.h > this.seen_.bell, ...more });
+      const add = (kind, more) => out.push({ kind, height: e.h, time: e.t, fresh: e.h > this.seen_.bell && !(['sold', 'newhat', 'offer', 'offerback'].includes(kind) && e.h <= (this.seen_.of?.[more.to?.address]?.told ?? 0)), ...more });
       for (const o of e.ops) {
         if (own(o.from)) continue; helpNotices(o, own, add, who);
         if ((o.kind === 'tip' || o.kind === 'transfer') && own(o.to) && !this.invites.list.some(x => x.address === o.from)) add(o.kind, { to: who(o.to), from: who(o.from), amount: formatAmount(o.amount), post: o.post });
@@ -2551,6 +2616,7 @@ export class FronkNode {
       for (const x of e.over ?? []) if (own(x.of) && !own(x.by)) add('covered', { by: who(x.by), to: who(x.of), n: x.n });
       for (const x of e.ev) {
         if (x.type === 'party shared') for (const a of new Set([...this.wallets.map(w => w.address), outside].filter(Boolean))) { const got = shareIn(x, a); if (got) add('partyshare', { to: who(a), amount: formatAmount(got.amount), count: got.count, by: who(x.address) }); }
+        if (x.type === 'trip left') add('tripoff', { no: x.no }); if (x.type === 'postcard') { const p = PLACES[x.place - 1]; add('postcard', { no: x.no, name: p.name, good: p.good }); }
         if (x.type === 'socks' && own(x.address)) add('socks', { to: who(x.address), no: x.no });
         if (x.type === 'extinct') for (const a of chain.veterans.keys()) if (own(a)) add('extinct', { to: who(a) });
         if (x.type === 'seasonpot' && own(x.address)) add('seasonpot', { to: who(x.address), amount: formatAmount(x.amount), place: x.place, no: x.no });
@@ -2558,7 +2624,7 @@ export class FronkNode {
         if (x.type === 'fightpot' && own(x.address)) add('fightpot', { to: who(x.address), amount: formatAmount(x.amount), tickets: x.points, of: x.of });
         if (x.type === 'fishpot' && own(x.address)) add('fishpot', { to: who(x.address), amount: formatAmount(x.amount), ...(x.species !== undefined && { fish: SPECIES[x.species].name, size: formatWeight(x.weight) }), chance: x.of ? Math.round(x.points * 1000 / x.of) / 10 : null });
         // Rare and better, or a hundred casts in a row would bury the rest. HHC has a notice of his own.
-        if (x.type === 'fish' && own(x.address) && !quieted.includes('catch') && x.species !== undefined && x.species !== HHC && (least ? SPECIES[x.species].rarity >= least : x.shiny || SPECIES[x.species].rarity >= 2)) add('catch', { to: who(x.address), fish: fishName(x), shiny: x.shiny, rarity: RARITY[SPECIES[x.species].rarity], size: formatWeight(x.weight) });
+        if (x.type === 'fish' && own(x.address) && !quieted.includes('catch') && x.species !== undefined && x.species !== HHC && (x.shiny || SPECIES[x.species].rarity >= (least || 2))) add('catch', { to: who(x.address), fish: fishName(x), shiny: x.shiny, rarity: RARITY[SPECIES[x.species].rarity], size: formatWeight(x.weight) });
         farmNotices(x, own, add, who); ranchNotices(chain, x, own, add, who);
         if (x.type === 'move' && own(x.address) && scored(x)) add('ko', { to: who(x.address), monster: MONSTERS[x.monster].name, foe: MONSTERS[x.foe].name });
       }
@@ -2618,7 +2684,7 @@ export class FronkNode {
   stories(n) {
     const out = [], tell = (is, what, key) => { if (is) out.push({ what, key }); }, legend = n.fishing?.legend, mythic = SPECIES[legend?.species]?.rarity === MYTHIC, [r, u] = n.battle?.ko ?? [0, 0], shiny = n.fishing?.shiny.at(-1), f = n.farming, golden = f?.golden.at(-1), crit = n.battle?.crit;
     tell(mythic, 'legend', `mythic ${legend?.h}`); tell(n.extinct, 'extinct', 'extinct'); tell(n.podium.length, 'season', `season ${n.podium[0]?.no}`); tell(f?.podium.length, 'farmseason', `farm season ${f?.podium[0]?.no}`);
-    tell(n.died.length, 'died', `died ${n.died.at(-1)?.h}`); tell(n.named, 'named', `named ${n.named?.name}`); tell(shiny, 'shiny', `shiny ${shiny?.h}`); tell(n.socks.length, 'socks', 'socks'); tell(legend && !mythic, 'legend', `fish ${legend?.h}`); tell(crit, 'crit', `crit ${crit?.h}`);
+    tell(n.died.length, 'died', `died ${n.died.at(-1)?.h}`); tell(n.trips.length, 'trip', `trip ${n.trips.at(-1)?.kind} ${n.trips.at(-1)?.no}`); tell(n.named, 'named', `named ${n.named?.name}`); tell(shiny, 'shiny', `shiny ${shiny?.h}`); tell(n.socks.length, 'socks', 'socks'); tell(legend && !mythic, 'legend', `fish ${legend?.h}`); tell(crit, 'crit', `crit ${crit?.h}`);
     const big = n.battle && (n.battle.turned || (Math.max(r, u) >= 3 && Math.max(r, u) >= 2 * Math.min(r, u))), battle = () => tell(r + u, 'battle', `battle ${big ? 'big ' : ''}${Math.sign(r - u)}`);
     if (big) battle();
     tell(golden, 'golden', `golden ${golden?.h}`); tell(f?.hat?.record, 'hat', `hat ${f?.hat?.no}`); tell(f?.dearest && parseAmount(f.dearest.price) >= BIG_SALE, 'sale', `sale ${f?.dearest?.price}`); tell(n.burned.record, 'burned', 'burned');
@@ -2664,7 +2730,7 @@ export class FronkNode {
     return [{ kind: 'turn', turn: b.turn, playing, last: last && { by: last.address ? { address: last.address, name: this.nameOf(last.address) } : null, monster: MONSTERS[last.monster].name, move: MONSTERS[last.monster].moves[last.move].name, foe: MONSTERS[last.foe].name, damage: last.damage ?? 0, missed: !last.hit, ko: scored(last) }, side: b.side, monster: MONSTERS[active(b, b.side).m].name, foe: MONSTERS[active(b, 1 - b.side).m].name, height, fresh: b.turn > Math.max(this.seen_.battle ?? 0, this.seen_.turn ?? 0) }];
   }
   /** Nobody feeds Fronk twice in a row. The wallet somebody is playing as counts, as in the battle. */
-  mayFeed(own, selected) { const { last } = this.world.pet; return !last || (selected ? selected !== last : !own.length || own.some(a => a !== last)); }
+  mayFeed(own, selected) { if (this.world.trip?.left) return false; const { last } = this.world.pet; return !last || (selected ? selected !== last : !own.length || own.some(a => a !== last)); }
   /** What the dots in the menu are for. */
   attention(outside, quieted, selected) {
     const { world: chain } = this, { chain: plan, ready } = this.outlook(), own = [...this.wallets.map(w => w.address), ...(outside ? [outside] : [])], b = chain.battle;
@@ -2691,7 +2757,7 @@ export class FronkNode {
     if (ripe < was) (this.seen_.of ??= {})[a] = { ...this.seen_.of?.[a], farm: ripe };
     for (const e of this.journal.values()) if (e.h > Math.min(since, sold)) for (const x of e.ev) if (x.address === a) {
       if (e.h > since && x.type === 'fish' && x.species !== undefined) top = Math.max(top, 1 + (x.shiny ? 9 : SPECIES[x.species].rarity));
-      if (e.h > sold && ['sold', 'outbid', 'hat sold', 'offer', 'offerback'].includes(x.type)) market = true;
+      if (e.h > sold && MARKET_NEWS.includes(x.type)) market = true;
     }
     return {
       ripe, farm: ripe >= Math.min(ripe, was) + 3 || (ripe > Math.min(ripe, was) && farm.farmer(plan, a).plots.every((p, i) => !p || farm.ripe(plan, p, i))), // three more than when they last looked, or all they planted
@@ -2706,6 +2772,8 @@ export class FronkNode {
     else if (what === 'topic') { const n = Number(topic); if (!this.world.forum.has(String(n))) throw new Error('That topic is gone'); this.seen_.topics = Object.fromEntries([...Object.entries(this.seen_.topics ?? {}).filter(([id]) => this.world.forum.has(id)), [n, this.world.postCount]]); }
     else if (what === 'topics') { this.seen_.read = this.world.postCount; this.seen_.topics = {}; }
     else if (what === 'farm') { const { chain } = this.outlook(); mark(a => this.ripeOf(a, chain)); }
+    // Whoever closes what the market says at the top has read it, so the bell doesn't count it again.
+    else if (what === 'told') { const h = Math.min(this.world.height, Math.floor(Number(topic)) || 0); mark(a => Math.max(h, this.seen_.of?.[a]?.told ?? 0)); }
     else if (what === 'fishing' || what === 'market') mark(() => this.world.height);
     else if (what === 'wall') this.seen_.wall = this.world.height;
     else if (what === 'eggs') this.seen_.eggs = [...(isAddress(wallet) ? this.seen_.eggs ?? [] : []), ...all.flatMap(a => (this.world.nests?.get(a)?.eggs ?? []).map(x => x.no))].filter((x, i, l) => l.indexOf(x) === i).slice(-2000);
@@ -2759,7 +2827,7 @@ export class FronkNode {
       ...(b => { const made = list.reduce((n, e) => n + BigInt(e.made), 0n), total = b.reduce((n, x) => n + x[1], 0n); return { made: formatAmount(made), burned: { total: formatAmount(total), of: made ? Number(total * 1000n / made) / 10 : 0, record: no !== today && this.burns[no] !== undefined && Object.keys(this.burns).filter(d => Number(d) < no).length >= 3 && Object.entries(this.burns).every(([d, x]) => Number(d) >= no || BigInt(x) < total), by: b.map(([what, n]) => ({ what, amount: formatAmount(n), share: Number(n * 1000n / total) / 10 })) } }; })(this.burned(list)),
       players: new Set([...ops.map(o => o.from), ...ev.filter(e => ['fish', 'move'].includes(e.type)).map(e => e.address)].filter(Boolean)).size, makers: top(most(list.filter(e => e.by).map(e => [e.by, 1]))), missed: list.filter(e => !e.by).length, miners: list.length ? Math.round(list.reduce((n, e) => n + e.miners, 0) / list.length) : 0,
       pet: chain.pet && { name: petName(chain.pet), food: Math.round(chain.pet.food * 100 / FULL), age: Math.floor((chain.height - chain.pet.born) / 1108) }, meals: of('feed').length + ev.filter(e => e.type === 'meal').length, feeders: top(most([...of('feed').map(o => [o.from, 1]), ...ev.filter(e => e.type === 'meal').map(e => [e.address, 1])])),
-      podium: ev.filter(e => e.type === 'seasonpot').map(e => ({ ...who(e.address), amount: formatAmount(e.amount), place: e.place, no: e.no })), extinct: ev.find(e => e.type === 'extinct') ?? null, died: ev.filter(e => e.type === 'died').map(e => ({ name: e.name, age: e.age, h: e.h })), named: of('christen').map(o => ({ name: o.name, by: who(o.from) })).at(-1) ?? null, socks: ev.filter(e => e.type === 'socks').map(e => ({ ...who(e.address), no: e.no })),
+      podium: ev.filter(e => e.type === 'seasonpot').map(e => ({ ...who(e.address), amount: formatAmount(e.amount), place: e.place, no: e.no })), extinct: ev.find(e => e.type === 'extinct') ?? null, died: ev.filter(e => e.type === 'died').map(e => ({ name: e.name, age: e.age, h: e.h })), trips: ev.filter(e => e.type === 'trip left' || e.type === 'postcard').map(e => ({ kind: e.type, no: e.no, h: e.h, packers: e.packers, ...(e.place && (({ name, line, good }) => ({ name, line, good }))(PLACES[e.place - 1])) })), named: of('christen').map(o => ({ name: o.name, by: who(o.from) })).at(-1) ?? null, socks: ev.filter(e => e.type === 'socks').map(e => ({ ...who(e.address), no: e.no })),
       battle: chain.battle && { ko, total, turned: total[0] !== total[1] && Math.sign(total[0] - total[1]) !== Math.sign(total[0] - ko[0] - total[1] + ko[1]), crit: lodes ? { by: who(lodes.address), h: lodes.h, damage: lodes.damage, down: !!lodes.fainted.length, move: MONSTERS[lodes.monster].moves[lodes.move].name, monster: MONSTERS[lodes.monster].name, foe: MONSTERS[lodes.foe].name } : null, moves: moves.filter(m => m.address).length, pot: ev.filter(e => e.type === 'fightpot').map(e => ({ by: who(e.address), amount: formatAmount(e.amount) })).at(-1) ?? null, best: top(most(moves.filter(m => m.address && scored(m)).map(m => [m.address, 1]))), hit: moves.filter(m => m.damage).sort((a, b) => b.damage - a.damage).slice(0, 1).map(m => ({ by: who(m.address), damage: m.damage, crit: m.crit, move: MONSTERS[m.monster].moves[m.move].name, monster: MONSTERS[m.monster].name, foe: MONSTERS[m.foe].name }))[0] ?? null },
       fishing: chain.fishDay && (xs => { const got = xs.filter(x => x.species !== undefined), best = got.reduce((m, x) => (!m || x.points > m.points ? x : m), null), paid = ev.filter(x => x.type === 'fishpot'), f = x => ({ by: who(x.address), fish: SPECIES[x.species].name, size: formatWeight(x.weight) });
         return { casts: xs.length, catches: got.length, best: best && { ...f(best), species: best.species }, shiny: got.filter(x => x.shiny).map(x => ({ ...f(x), species: x.species, h: x.h })), firsts: got.filter(x => x.first).map(f), legends: got.filter(x => SPECIES[x.species].rarity >= 4).sort((a, b) => b.points - a.points).slice(0, 4).map(f), legend: got.filter(x => SPECIES[x.species].rarity >= 4 && (x.first || x.record || SPECIES[x.species].rarity === MYTHIC)).map(x => ({ ...f(x), species: x.species, first: !!x.first, h: x.h })).sort((a, b) => (SPECIES[a.species].rarity === MYTHIC) - (SPECIES[b.species].rarity === MYTHIC)).at(-1) ?? null, records: got.filter(x => x.record && SPECIES[x.species].rarity > 1).slice(-3).map(f), paid: paid.length ? formatAmount(sum(paid)) : null, winner: paid.filter(x => x.species !== undefined).map(x => ({ ...f(x), species: x.species, amount: formatAmount(x.amount) })).at(-1) ?? null, drawn: paid.filter(x => x.of).map(x => ({ by: who(x.address), amount: formatAmount(x.amount), chance: Math.round(x.points * 1000 / x.of) / 10 })).at(-1) ?? null, busiest: top(most(xs.map(x => [x.address, 1]))) }; })(ev.filter(e => e.type === 'fish')),
@@ -2984,7 +3052,7 @@ export class FronkNode {
     const share = this.wallets.reduce((n, w) => n + (chain.locked.get(w.address) ?? 0n), 0n);
     const r = this.lastRound;
     return {
-      gamesUpdate: this.gamesUpdate(), myApps: this.myApps(), gamesPaused: (this.suite && this.appInfo(this.suite).paused) || null, lean: this.lean, oreNames: this.oreNames?.stamp ?? 0, icons: this.icons(), worn: Object.fromEntries([...chain.worn.keys()].map(a => [a, hatOf(chain, a)])), farmFrom: chain.refighting(chain.height + 1) ? null : chain.refightFrom, iconFrom: chain.refishing(chain.height + 1) ? null : chain.refishFrom, socks: Object.fromEntries(chain.socks), hats: Object.fromEntries(chain.hats), playFrom: chain.playing(chain.height + 1) ? null : chain.playFrom, fightFrom: chain.fighting(chain.height + 1) ? null : chain.fightFrom, fishFrom: chain.fishing(chain.height + 1) ? null : chain.fishFrom, update: this.update(), notice: this.mine(this.genesis.founder) ? { version: this.notice?.version ?? null, before: this.notice?.before ?? null } : null, backup: { at: this.saved.at ?? null, missing: this.wallets.filter(w => !this.saved.wallets.includes(w.address)).map(w => w.name) }, attention: this.attention(outside?.address, quieted, selected), history: this.history(), results: this.results(outside?.address, quieted, selected), todo: this.todo(outside?.address, quieted, selected), reactions: this.reactions ?? [], contacts: this.contacts, economy: this.economy(), version: VERSION, status: this.status(), fast: !!chain.swift(chain.height + 1), fee: formatAmount(chain.fee), progress: this.progress(), network: this.network(), demo: this.genesis.oreNetwork === 'demo', postNetwork: this.genesis.postNetwork,
+      fronkAway: !!chain.trip?.left, goodDay: goodDay(chain) && (({ key, name, good, until }) => ({ key, name, good, until }))(goodDay(chain)), gamesUpdate: this.gamesUpdate(), myApps: this.myApps(), gamesPaused: (this.suite && this.appInfo(this.suite).paused) || null, lean: this.lean, oreNames: this.oreNames?.stamp ?? 0, icons: this.icons(), worn: Object.fromEntries([...chain.worn.keys()].map(a => [a, hatOf(chain, a)])), farmFrom: chain.refighting(chain.height + 1) ? null : chain.refightFrom, iconFrom: chain.refishing(chain.height + 1) ? null : chain.refishFrom, socks: Object.fromEntries(chain.socks), hats: Object.fromEntries(chain.hats), playFrom: chain.playing(chain.height + 1) ? null : chain.playFrom, fightFrom: chain.fighting(chain.height + 1) ? null : chain.fightFrom, fishFrom: chain.fishing(chain.height + 1) ? null : chain.fishFrom, update: this.update(), notice: this.mine(this.genesis.founder) ? { version: this.notice?.version ?? null, before: this.notice?.before ?? null } : null, backup: { at: this.saved.at ?? null, missing: this.wallets.filter(w => !this.saved.wallets.includes(w.address)).map(w => w.name) }, attention: this.attention(outside?.address, quieted, selected), history: this.history(), results: this.results(outside?.address, quieted, selected), todo: this.todo(outside?.address, quieted, selected), reactions: this.reactions ?? [], contacts: this.contacts, economy: this.economy(), version: VERSION, status: this.status(), fast: !!chain.swift(chain.height + 1), fee: formatAmount(chain.fee), progress: this.progress(), network: this.network(), demo: this.genesis.oreNetwork === 'demo', postNetwork: this.genesis.postNetwork,
       filling: this.joined && this.fill && !this.fill.finished ? this.filling : null, mismatch: this.mismatch,
       joined: this.joined && { height: this.joined.height, by: this.joined.by, agreed: this.joined.why === 'lockers' },
       bare: chain.bare || this.core || undefined, core: this.core || undefined, nogrant: this.genesis.grant === '0' || undefined, height: chain.height, fingerprint: chain.height ? chain.fingerprint.slice(0, 8) : null, supply: formatAmount(chain.supply), maxSupply: formatAmount(MAX_SUPPLY), namePrice: formatAmount(this.outlook().chain.namePrice),
@@ -3014,8 +3082,12 @@ export class FronkNode {
   }
 
   /** Lets a browser in that knows the code. A handful of wrong tries a minute, and there are a million billion codes. */
-  enter({ code }) {
-    const now = Date.now();
+  enter({ code, proof, again }) {
+    const now = Date.now(); if (again === true) return { nonce: this.welcome?.nonce ?? null };
+    if (proof !== undefined) {
+      const w = this.welcome; if (!w || now > w.until || typeof proof !== 'string') throw new Error('Enter the code'); if (!same(proof, crypto.createHmac('sha256', Buffer.from(w.secret, 'hex')).update(w.nonce).digest('hex'))) { if (!--w.tries) this.welcome = null; throw new Error('Enter the code'); }
+      this.welcome = null; return { key: this.key };
+    }
     this.guesses = this.guesses.filter(t => now - t < 60_000);
     const typed = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     // The browser that FronkChain opened itself always gets in, however often something else guessed. (There are 32 to the 20th of these.)
@@ -3097,7 +3169,7 @@ export class FronkNode {
           if (pathname === '/api/fronk') return reply(200, this.glance(() => this.fronk(searchParams.get('wallet'))));
           if (pathname === '/api/ranch') return reply(200, this.glance(() => ranchView(this, searchParams.get('wallet'))));
           if (pathname === '/api/fronkling') return reply(200, fronklingView(this, searchParams.get('id'), searchParams.get('wallet')));
-          if (pathname === '/api/race') return reply(200, raceView(this, searchParams.get('no')));
+          if (pathname === '/api/race') return reply(200, raceView(this, searchParams.get('no'), searchParams.get('little') === '1'));
           if (pathname === '/api/bouts') return reply(200, boutView(this, searchParams.get('no')));
           if (pathname === '/api/farm') return reply(200, this.glance(() => farmView(this, searchParams.get('wallet'))));
           if (pathname === '/api/market') return reply(200, this.glance(() => marketView(this, searchParams.get('wallet'))));
@@ -3109,6 +3181,7 @@ export class FronkNode {
           if (pathname === '/api/forum') return reply(200, this.forum(Number(searchParams.get('topic')) || null, searchParams.get('wallet')));
           if (pathname === '/api/wall') return reply(200, this.pixels());
           if (pathname === '/api/blocks') return reply(200, searchParams.has('closes') ? await this.dayCloses(Number(searchParams.get('before')) || undefined) : searchParams.has('before') ? await this.olderBlocks(Number(searchParams.get('before')) || 0) : this.blockList());
+          if (pathname === '/api/casts') return reply(200, await this.castsBefore(searchParams.get('address') ?? '', Number(searchParams.get('before')) || undefined));
           if (pathname === '/api/past') return reply(200, await this.pastOf(searchParams.get('address') ?? '', Number(searchParams.get('before')) || undefined));
           if (pathname === '/api/block') return reply(200, await this.blockDetail(Number(searchParams.get('height'))));
           if (pathname === '/api/address') { const x = this.addressDetail(searchParams.get('address') ?? ''); if (!this.mine(x.address)) this.oreNames?.want([x.address], true); return reply(200, x); }
@@ -3150,10 +3223,12 @@ export class FronkNode {
         else if (pathname === '/api/invite/use') return reply(200, await this.invites.accept(input));
         else if (pathname === '/api/invite/forget') this.invites.forget(input);
         else if (pathname === '/api/stopcast') await this.stopCasting(input);
+        else if (pathname === '/api/upgrade') { const u = this.update(); if (!u?.one || this.upgrading?.step) await this.upgrade(); else { const secret = this.comeBack(); this.upgrade(); return reply(200, { ok: true, secret }); } }
         else if (pathname === '/api/autolock') this.setAutolock(input);
         else if (pathname === '/api/backup') return reply(200, this.backup(input));
         else if (pathname === '/api/restore') return reply(200, this.restore(input));
         else if (pathname === '/api/use') this.useHere(input);
+        else if (pathname === '/api/release') return reply(200, await this.lookAtRelease(input));
         else if (pathname === '/api/announce') await this.announce(input);
         else if (pathname === '/api/wallets') this.addWallet(input);
         else if (pathname === '/api/open') this.openWallets(input.password);

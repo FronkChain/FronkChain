@@ -156,7 +156,7 @@ const told = (type, a, from, x) => ({ type, app: a.no, ...(from && { address: fr
 /** Run it and keep what it did, or keep nothing if it failed. A mistake of ours is not a failed call, so that isn't caught here. */
 function settle(chain, a, type, name, limit, about) {
   try { const x = attempt(chain, a, name, limit, about); x.apply(); return { ok: true, steps: x.steps, event: told(type, a, about.from, x) }; } catch (e) {
-    if (!(e instanceof Trap)) throw e;
+    if (name === 'wake' && e.misshapen) e.steps = 0; else if (!(e instanceof Trap)) throw e;
     return { ok: false, steps: e.steps ?? limit, event: told('app failed', a, about.from, { steps: e.steps ?? limit, why: e.message }) };
   }
 }

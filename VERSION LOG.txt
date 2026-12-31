@@ -5,6 +5,89 @@ Newest first. "Everyone must update" means the chain's rules change: a computer
 still on an older version will end up with different balances from everyone else.
 
 
+0.17.3  -  31 December 2026  -  Please update soon
+--------------------------------------------------
+
+  Please update soon. The chain's rules don't change, but this version makes every
+  node harder to disturb. With 0.17.2, press Update now in the notice.
+
+  A new version of the games follows about a day after this one. From then on, Cup
+  TV and the Ranch are only right in 0.17.3.
+
+  - Security: several fixes for every node. If something unexpected ever happens
+    in a block, it goes back to the last good one and tries again.
+  - Faster with many players: with ten thousand of them, the wallet's pages load
+    three to twelve times as fast.
+
+  New: the championship
+  - On a season's last day, the ten best ranches each send one fronkling up the
+    mountain: a race up, fights on the windy top, a race down, and the final arena.
+    Everybody gets points for each stage, and the most points win.
+  - It starts at 23:00 UTC, one hour before the season ends, and takes about 40
+    minutes. The first one is on the last day of season 1.
+  - You're in it by yourself if your ranch is one of the first ten. You can choose
+    who goes, and with which plan for the fights, until it starts.
+  - Everybody starts rested, fed and healthy. Only training, food and keepsakes
+    count.
+  - Gold, silver and bronze get 15, 10 and 5% of the season's cup, and keep a cup
+    for good. The other 70% go to the ten best ranches.
+  - Watch it live on Cup TV, from the Battle or the Ranch page. Each step waits for
+    ORE's next round, so nobody knows how it ends. Afterwards you can watch all of
+    it again, and nothing tells you who won before you have.
+  - The season's ranking closes two hours before the season ends. Races and fights
+    after that count for the next one.
+
+  Your Hard Hat as your picture
+  - With a Hard Hat from ORE Party in your wallet, it can be your profile picture:
+    on your profile, its button at the top, the forum and the leaderboard. It's
+    under Settings, Profile picture, and opens with the new games. If the Hard Hat
+    is in your Solana wallet, link that wallet with a signature first.
+  - Every node looks up on Solana who has it. If you sell it or move it away, the
+    picture is gone for everybody a few minutes later.
+  - To see other people's pictures, turn them on once. They come from ore.party,
+    which sees your internet address, but not your wallet.
+
+  When ORE stops
+  - If ORE's rounds stop for any reason, FronkChain waits with them. The wallet and
+    the terminal say since when and why, nothing is lost, and it all goes on by
+    itself with ORE's next round.
+  - A node that was started while ORE had stopped couldn't read the last round.
+    Now it can.
+
+  On phones
+  - To start FronkChain again, for example after the phone has restarted, open
+    Termux and type  fronk  . Termux reminds you of it each time it opens.
+  - If FronkChain isn't running, its page now says so and how to start it again,
+    on computers too, instead of "connection refused".
+
+  Also
+  - Ranch: you can release a fronkling before its thirty days are over, to make
+    room for another egg. The button is at the bottom of its card.
+  - Ranch: watching races and fights has two tabs, your own from the last week and
+    everybody's. Each race or night folds open, and there you can watch any heat or
+    fight. The Watch button stays at the right.
+  - When Solana's server doesn't answer one question, the app no longer shows that
+    in red at the top. It asks again, and only speaks up if you fall behind.
+  - ORE's chat: the stickers :sol: and :weird: show as pictures, and both are in
+    the sticker menu.
+  - ORE's chat: a message you just sent, or that just came in, no longer disappears
+    again for a while.
+  - ORE's chat: Turn off asks first, because it's close to the send button.
+  - Market: when somebody outbids you on the daily hat, the auction says so. The
+    orange dot on it is gone, because it couldn't be cleared.
+  - Compost: golden crops are at the bottom of the list, and never picked for you.
+  - News: Last edition and Next edition are at the top.
+  - News: whoever won the battle pot is among the winners at the top.
+  - Phones: on a fronkling's own page, its picture is back in its place. It
+    covered the text below it.
+  - Phones: names and amounts on the leaderboard no longer run into each other.
+  - Small phones: the text next to ORE's board in the battle and the six moves of
+    the arena have enough room.
+  - The reminder to back up your wallets is above Mining and Parties, not below.
+  - Fishing: a shiny fish that you just caught is shown in its shiny colors.
+  - Fronk's kitchen: Use these fills in all three crops, and only what you have.
+
+
 0.17.2  -  30 December 2026  -  Optional
 ----------------------------------------
 

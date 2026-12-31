@@ -26,7 +26,7 @@ test('Mining refuses things that aren’t addresses', async () => { await assert
 test('ORE Party isn’t asked anything until it is turned on', async () => {
   let asked = 0, saved; const p = new Parties({ get: async () => { asked++; return answer({ parties: [] }); }, save: x => { saved = x; } });
   assert.deepEqual(await p.view(VAULT), { on: false }); await assert.rejects(p.detail(PDA), /turned off/); assert.equal(asked, 0);
-  p.turn(true); assert.deepEqual(saved, { on: true }); await p.view(VAULT); await p.view(VAULT); assert.equal(asked, 2, 'and then once a minute at most');
+  p.turn(true); assert.deepEqual(saved, { on: true, faces: false }); await p.view(VAULT); await p.view(VAULT); assert.equal(asked, 2, 'and then once a minute at most');
 });
 test('hostile answers from ORE Party', async () => {
   const bad = party({ name: 'a\u202Eb\n<b>' + 'x'.repeat(99), slug: '../../evil', status: '<b>', supply: -4, mintPriceSol: '1', assets: { sol: Infinity } });
@@ -114,7 +114,7 @@ test('ORE’s autominer', async () => {
   assert.equal(readAutominer(make(0, 1), PDA), null); assert.equal(readAutominer(null, VAULT), null);
 });
 test('stickers: each name is one file on ore.com, and nothing else can be asked for', async () => {
-  const { STICKERS } = await import('../src/orechat.js'); assert.equal(Object.keys(STICKERS).length, 34); assert.equal(STICKERS.hawg_fine, 'hawg_fine.webp'); assert.equal(STICKERS.jesus, 'jesus-dxh7fefcbbd5fd24635.png');
+  const { STICKERS } = await import('../src/orechat.js'); assert.equal(Object.keys(STICKERS).length, 35); assert.equal(STICKERS.hawg_fine, 'hawg_fine.webp'); assert.equal(STICKERS.weird, 'weird-dxh53bec55e8bc4387e.webp'); assert.match(STICKERS.sol, /^solana-/, 'ORE calls it :sol:'); assert.equal(STICKERS.solana, undefined); assert.equal(STICKERS.jesus, 'jesus-dxh7fefcbbd5fd24635.png');
   for (const [n, f] of Object.entries(STICKERS)) { assert.match(n, /^[a-z_]{2,20}$/); assert.match(f, /^[a-z_]+(-dxh[0-9a-f]+)?\.(png|webp)$/); }
 });
 test('hard hats have a place of their own, with their numbers, and are never counted as a party too', async () => {
@@ -141,4 +141,13 @@ test('the chat after a phone slept: a dead line isn’t trusted, and a short out
   t = 28_000; let v = await c.view(''); assert.equal(v.messages.length, 2, 'it has been quiet, so better ask'); assert.equal(dials, 1);
   list = [person(3), person(2), person(1)]; t = 300_000; v = await c.view(''); assert.equal(v.messages.length, 3, 'right away after a sleep'); await nap(); assert.equal(dials, 2, 'on a new line');
   down = true; for (let i = 0; i < 20; i++) { t += 10_000; await c.view(''); } down = false; list = [person(4), person(3), person(2), person(1)]; t += 21_000; v = await c.view(''); assert.equal(v.messages.length, 4, 'back within seconds'); c.hangUp();
+});
+
+test('the chat: ORE’s history lags behind its live feed, and that takes nothing away', async () => {
+  const { OreChat } = await import('../src/orechat.js'), me = VAULT, m = (id, o) => ({ id, ts: 1_800_000_000 + id, authority: me, username: 'Me', text: 'Message ' + id, role: null, ...o }); let old = [m(3), m(2), m(1)], t = 0;
+  const c = new OreChat({ on: true, now: () => t, get: async u => (u.endsWith('/connect') ? new Promise(() => {}) : answer({ messages: old, has_more: false })) }), ids = async () => (await c.view(me)).messages.map(x => x.id);
+  assert.deepEqual(await ids(), [1, 2, 3]); c.hear(JSON.stringify({ Chat: m(4) })); c.hear(JSON.stringify({ Reaction: { message_id: 3, emoji: '🔥', count: 1 } }));
+  t += 6000; assert.deepEqual(await ids(), [1, 2, 3, 4], 'the history doesn’t have the newest one yet'); assert.deepEqual((await c.view(me)).messages[2].faces, [['🔥', 1]]);
+  old = [m(5), m(3), m(2)]; t += 6000; assert.deepEqual(await ids(), [1, 2, 3, 5], 'once it’s further on, one that ORE removed goes');
+  t += 700_000; await ids(); t += 6000; assert.deepEqual((await c.view(me)).messages.find(x => x.id === 3).faces, [], 'and after a while its emojis count again');
 });

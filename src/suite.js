@@ -16,6 +16,8 @@ export function suiteOf(chain) {
 }
 /** Everything it keeps, read once for each state of the ledger. */
 function games(chain, no) { const at = made.get(chain); if (at?.height === chain.height && at.count === chain.seen_) return at.games; const games = readGames(chain, no); made.set(chain, { height: chain.height, count: chain.seen_, games }); return games; }
+/** A copy of the ledger in which nobody did anything to the app has the same games in it. With many players, reading them again takes a while. */
+export function sameGames(from, to) { const at = made.get(from); if (at?.height === from.height && at.count === from.seen_ && to.height === from.height) made.set(to, { height: to.height, count: to.seen_, games: at.games }); }
 /** What somebody sent the app, as the action the pages know. Anything else stays as it is. */
 export function seen(op, no) {
   if (!no || !['call', 'play'].includes(op?.kind) || op.app !== no) return op;

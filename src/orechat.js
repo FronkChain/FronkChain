@@ -7,7 +7,7 @@
 import { b58decode, isAddress, verify } from './crypto.js';
 import { plain } from './parties.js';
 import { faceOf } from './pictures.js';
-const API = 'https://api.ore.com', FRESH = 5_000, LIVE = 60_000, AWAY = 45_000, QUIET = 25_000, UNSURE = 15_000, DEAD = 120_000, GONE = 15_000, KEPT = 300, MOST = 1500, BIG = 1_000_000;
+const API = 'https://api.ore.com', FRESH = 5_000, LIVE = 60_000, AWAY = 45_000, QUIET = 25_000, UNSURE = 15_000, DEAD = 120_000, GONE = 15_000, LAGS = 600_000, KEPT = 300, MOST = 1500, BIG = 1_000_000;
 const FACES = { thumbs_up: '👍', heart: '❤️', laughing: '😂', surprised: '😮', sad: '😢', fire: '🔥' };
 export const LONGEST = 150; // as in the guide
 const whole = x => (Number.isSafeInteger(x) && x >= 0 ? x : null), shortOf = a => `${a.slice(0, 4)}...${a.slice(-4)}`;
@@ -26,6 +26,8 @@ export function messageOf(m) {
   };
 }
 
+/** Files that ORE calls something else in the chat. */
+const CALLED = { solana: 'sol' };
 /** Stickers people write as :name:. The chat only sends the name, so this says which file on ore.com it is. One that isn't here shows as a label. */
 export const STICKERS = Object.fromEntries(`
   ore-dxh2c98a5c24cf43d5.png solana-dxh45a57c6c29e65788.png hhc-dxh4d4437e6d4b9c243.webp jesus-dxh7fefcbbd5fd24635.png keko.webp omega-dxh8ed5a9248ce929c2.webp
@@ -33,11 +35,11 @@ export const STICKERS = Object.fromEntries(`
   xlmaooo.webp brain-dxh4f66c2317f1abc.webp miner.webp handshake-dxhcc74635f5465660.webp chad-dxh19cc8018c6887ef2.webp mystery.webp
   rage.webp angry.webp squirrel-dxha17431bf3f201fb4.webp wojackbull-dxhaf1286be7beaf4e.webp pickle-dxhb6f629312677d4e1.webp wow-dxh74e78b533ab53876.webp
   notes.webp saudi-dxh8d265c4d2b19e36d.webp jail-dxhb3b18017204eb4de.webp holdup.webp maths.webp hawg_fine.webp
-  hawg_flying.webp hawg_mines.webp hawg_money.webp hawg_wings.webp`.trim().split(/\s+/).map(f => [f.replace(/(-dxh[0-9a-f]+)?\.\w+$/, ''), f]));
+  hawg_flying.webp hawg_mines.webp hawg_money.webp hawg_wings.webp weird-dxh53bec55e8bc4387e.webp`.trim().split(/\s+/).map(f => [CALLED[f.split('-')[0]] ?? f.replace(/(-dxh[0-9a-f]+)?\.\w+$/, ''), f]));
 
 export class OreChat {
   constructor({ on = false, save = () => {}, get = fetch, now = () => Date.now() } = {}) { Object.assign(this, { on: on === true, save, get, now, tokens: new Map(), people: new Map() }); this.clear(); }
-  clear() { this.hangUp(); Object.assign(this, { list: [], more: true, at: -Infinity, rest: 0, trouble: null, typing: { at: 0, users: [] }, rev: (this.rev ?? 0) + 1, room: KEPT }); }
+  clear() { this.hangUp(); Object.assign(this, { list: [], touched: new Map(), more: true, at: -Infinity, rest: 0, trouble: null, typing: { at: 0, users: [] }, rev: (this.rev ?? 0) + 1, room: KEPT }); }
   turn(on) { this.on = on === true; this.clear(); if (!this.on) { this.tokens.clear(); this.people.clear(); } this.save({ on: this.on }); return { on: this.on }; }
   /** The name of somebody's picture, going by their newest message. */
   pic(address) { return this.list.findLast(m => m.address === address && m.pic)?.pic ?? this.people.get(address)?.pic ?? null; }
@@ -53,9 +55,11 @@ export class OreChat {
     const x = await this.fetch(`${API}/chat/history?limit=50${before ? `&before=${before}` : ''}`, BIG); if (!Array.isArray(x?.messages)) throw new Error('something else');
     return { list: x.messages.slice(0, 200).map(messageOf).filter(Boolean), more: x.has_more === true };
   }
-  /** The newest messages take the place of what we had from the same stretch, so one that ORE removed goes here as well. */
+  /** The newest messages take the place of what we had from the same stretch, so one that ORE removed goes here as well.
+   *  But ORE's history can be minutes behind its live feed. So what's newer than anything in it stays, and so do emojis we just heard of. */
   merge(fresh) {
-    if (!fresh.length) return; const from = Math.min(...fresh.map(m => m.id)), next = [...this.list.filter(m => m.id < from), ...fresh].sort((a, b) => a.id - b.id).slice(-this.room);
+    if (!fresh.length) return; const ids = fresh.map(m => m.id), from = Math.min(...ids), to = Math.max(...ids), had = new Map(this.list.map(m => [m.id, m])), now = this.now(); for (const [id, at] of this.touched) if (now - at > LAGS) this.touched.delete(id);
+    const next = [...this.list.filter(m => m.id < from || m.id > to), ...fresh.map(m => (this.touched.has(m.id) && had.has(m.id) ? { ...m, faces: had.get(m.id).faces } : m))].sort((a, b) => a.id - b.id).slice(-this.room);
     if (JSON.stringify(next) !== JSON.stringify(this.list)) { this.list = next; this.rev++; }
   }
   /** Fifty more from before the oldest one we have. */
@@ -87,7 +91,7 @@ export class OreChat {
     if (x.Reaction) { const { message_id: id, emoji, count } = x.Reaction, face = emoji === '❤' ? '❤️' : emoji, i = this.list.findIndex(m => m.id === id), n = whole(count); if (i >= 0 && n !== null && Object.values(FACES).includes(face)) this.face(i, face, n); }
     if (Array.isArray(x.Typing?.users)) { this.typing = { at: this.now(), users: x.Typing.users.slice(0, 20).filter(u => typeof u?.authority === 'string' && isAddress(u.authority)).map(u => ({ address: u.authority, name: plain(u.username, 24, null) ?? shortOf(u.authority) })) }; this.rev++; }
   }
-  face(i, face, n) { const m = this.list[i], had = new Map(m.faces); if (n) had.set(face, n); else had.delete(face); this.list[i] = { ...m, faces: Object.values(FACES).filter(f => had.has(f)).map(f => [f, had.get(f)]) }; this.rev++; }
+  face(i, face, n) { this.touched.set(this.list[i].id, this.now()); const m = this.list[i], had = new Map(m.faces); if (n) had.set(face, n); else had.delete(face); this.list[i] = { ...m, faces: Object.values(FACES).filter(f => had.has(f)).map(f => [f, had.get(f)]) }; this.rev++; }
 
   // ---------- writing
   async post(path, body, token) {

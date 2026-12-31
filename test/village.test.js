@@ -153,16 +153,16 @@ test('little races: one a day for the youngest, against wild ones, and nothing t
   assert.equal(last.next, null); assert.match(w.do(k0, { kind: 'little', id: one }), /big enough/); assert.equal(seen, 18); console.log(`# places ${places}`);
   assert.equal(w.do(k0, { kind: 'goodbye', id: one }), null); assert.equal(w.games().littles.size, 5); assert.deepEqual(G.opFrom(G.dataFor({ kind: 'little', id: 7 }), 0n), { kind: 'little', id: 7 }); assert.equal(CP.restore(w.genesis, CP.capture(w.chain, 'x')).chain.fingerprint, w.chain.fingerprint);
 });
-test('a season’s cup: whoever wins something, their best fronkling that’s still there keeps a cup, two at most', () => {
+test('a season’s cup: whoever goes up the mountain keeps a cup or a ribbon for it, two at most', () => {
   const w = world(13), folk = w.folk, herd = k => w.games().nests.get(k.address).herd.filter(Boolean), z = id => w.games().fronklings.get(id);
   const hatch = l => { w.go(l.map(k => w.op(k, { kind: 'egg', amount: 10n * U }))); w.go(l.map(k => w.op(k, { kind: 'hatch', egg: w.games().nests.get(k.address).eggs[0].no }))); w.go(); w.go(); };
   hatch(folk); hatch(folk.slice(0, 1)); const two = herd(folk[0]); assert.equal(two.length, 2); w.go([w.op(folk[0], { kind: 'little', id: two[0] })]); w.go(); const ran = z(two[0]).little; assert.ok(ran & 1);
   const feed = () => { for (const k of folk) w.stock(k, [[1, 50]]); const g = w.games(); w.go(folk.map(k => [k, g.nests.get(k.address).herd.filter(Boolean)]).flatMap(([k, l]) => l.slice(-1).map(id => w.op(k, { kind: 'nourish', id, food: 1, trophy: 0 })))); };
   for (const till = z(two[1]).born + 3 * 1108 + 1; w.chain.height < till;) { feed(); for (let i = 0; i < 300; i++) w.go(); }
   const fights = () => { feed(); const l = folk.map((k, i) => [k, herd(k)[i ? 0 : 1]]), no = w.games().ranch.bout, made = w.go(l.map(([k, id]) => w.op(k, { kind: 'fight', id, plan: [0, 1, 2, 0, 1, 2], amount: U / 2n }))); assert.deepEqual(made.events.filter(x => x.type === 'app failed').map(x => x.why), []); while (w.games().ranch.bout === no) w.go(); };
-  const end = () => { w.note('D', null, b => { b.writeInt32LE(29, 28); return 72; }); const l = []; for (let i = 0; i < 2; i++) for (const e of w.go([], i ? 78 : 86400).events) { if (e.type === 'app failed') assert.fail(e.why); if (e.logs) l.push(...G.eventsOf(e.logs)); } return l; };
+  const end = () => { w.note('D', null, b => { b.writeInt32LE(29, 28); return 72; }); const l = []; const no = w.games().calendar.season; for (let i = 0; w.games().calendar.season === no; i++) for (const e of w.go([], i ? 78 : 86400).events) { if (e.type === 'app failed') assert.fail(e.why); if (e.logs) l.push(...G.eventsOf(e.logs)); } return l; };
   for (const season of [1, 2]) {
-    fights(); const l = end(), won = l.filter(e => e.type === 'cup'), got = l.filter(e => e.type === 'crowned'); assert.ok(won.length >= 9 && won.length <= 10, `${won.length}`); assert.equal(got.length, won.length); assert.deepEqual(got.map(e => [e.address, e.place, e.no]), won.map(e => [e.address, e.place, season]));
+    fights(); const l = end(), won = l.filter(e => e.type === 'cup'), got = l.filter(e => e.type === 'champion'); assert.equal(won.length, 10); assert.equal(got.length, 10); assert.deepEqual(got.map(e => e.address), won.map(e => e.address)); assert.deepEqual(got.map(e => e.place).sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.ok(got.every(e => e.no === season));
     for (const e of got) { const best = Math.max(...herd({ address: e.address }).map(id => z(id).points)); assert.equal(z(e.id).points, best); assert.deepEqual(z(e.id).cups.at(-1), { place: e.place, no: season }); assert.ok(z(e.id).cups.length <= season); }
   }
   assert.ok([...w.games().fronklings.values()].some(x => x.cups?.length === 2), 'somebody won twice'); assert.equal(z(two[0]).cups, undefined, 'the one that did nothing gets nothing'); assert.equal(z(two[0]).little, ran);

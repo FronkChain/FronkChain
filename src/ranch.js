@@ -141,7 +141,7 @@ export const MOVES = ['Strike', 'Trick', 'Block'], TURNS = 6;       // Strike be
 const ring = (a, b) => (b - a + 5) % 5 === 1;                       // ember, tide... each element has the edge over the next one
 export const health = z => 260 + div(form(z, 4), 6) + div(form(z, 1) + form(z, 2), 8);
 /** Two of them, each with a plan of six moves. Every turn is [move a, move b, damage to a, damage to b]. The one with more health left, in %, wins. */
-export function fight(a, b, planA, planB, luck) {
+export function fight(a, b, planA, planB, luck, windy = false) {
   // Everybody can read a plan, so ORE picks the move it begins with. After the last one it goes on with the first.
   const turned = (p, by) => p.map((_, i) => p[(i + by) % TURNS]); planA = turned(planA, luck(96, TURNS)); planB = turned(planB, luck(97, TURNS));
   const H = [health(a), health(b)], hp = [...H], z = [a, b], plan = [planA, planB], turns = [];
@@ -150,17 +150,20 @@ export function fight(a, b, planA, planB, luck) {
     const m = [plan[0][t], plan[1][t]];
     // The smarter one sometimes sees it coming, and does what beats it.
     const wise = wits[0] >= wits[1] ? 0 : 1, sees = Math.min(24, 4 + div(wits[wise] - wits[1 - wise], 22)); let seen = -1; if (luck(100 + t * 8, 100) < sees) { m[wise] = (m[1 - wise] + 2) % 3; seen = wise; }
-    const hit = [0, 0];
+    const hit = [0, 0]; let blown = 0;
     for (const i of [0, 1]) {
       const o = 1 - i, beats = (m[o] - m[i] + 3) % 3 === 1, even = m[i] === m[o], base = 24 + div(use[i * 3 + m[i]], [8, 8, 9][m[i]]);
       let d = div(base * (beats ? 140 : even ? 85 : 52), 100); d = div(d * (88 + luck(101 + t * 8 + i, 25)), 100); if (ring(z[i].kind, z[o].kind)) d = div(d * 108, 100); if (z[i].temper === 1) d = div(d * 106, 100);
       if (luck(103 + t * 8 + i, 100) < clamp(8 + div(quick[o] - quick[i], 18), 2, 32)) d = 0; // dodged
+      if (windy && luck(700 + t * 2 + i, 100) < blows(z[i])) { d = 0; blown |= 1 << i; } // the wind up there knocks it over, and nothing comes of its move
       hit[o] = d;
     }
-    hp[0] = Math.max(0, hp[0] - hit[0]); hp[1] = Math.max(0, hp[1] - hit[1]); turns.push([m[0], m[1], hit[0], hit[1], seen + 1]);
+    hp[0] = Math.max(0, hp[0] - hit[0]); hp[1] = Math.max(0, hp[1] - hit[1]); turns.push([m[0], m[1], hit[0], hit[1], seen + 1, ...(windy ? [blown] : [])]);
   }
   const left = [div(hp[0] * 1000, H[0]), div(hp[1] * 1000, H[1])]; return { winner: left[0] > left[1] ? 0 : left[1] > left[0] ? 1 : luck(99, 2), turns, H, left };
 }
+/** How likely the wind on the mountain knocks it over in a turn, in percent. The smarter, the less. */
+export const blows = z => Math.max(3, 30 - div(form(z, 5), 14));
 /** A wild one of about this strength, for races and fights with too few in them. */
 export function wild(strength, luck) {
   const body = luck(90, 5), kind = luck(91, 5), base = clamp(div(strength * (85 + luck(92, 21)), 450), 25, 950);
@@ -177,6 +180,25 @@ export const RACE_TIRES = 150, FIGHT_TIRES = 200, PLACES = [10, 6, 3, 1, 0, 0], 
 export const heats = n => { const h = Math.ceil(n / HEAT), out = []; for (let i = 0, at = 0; i < h; i++) { const size = div(n, h) + (i < n % h ? 1 : 0); out.push([at, size]); at += size; } return out; };
 const START = ['Bo', 'Mi', 'Tu', 'Ka', 'Pi', 'Zo', 'Lu', 'Ne', 'Fi', 'Gru', 'Wo', 'Sno', 'Ri', 'Ha', 'Dro', 'Pe', 'Qui', 'Bla', 'Yo', 'Smu', 'Vee', 'Jo', 'Cru', 'Ta'], END = ['bble', 'mp', 'rk', 'zzle', 'lo', 'ddy', 'nk', 'fi', 'sk', 'ba', 'tch', 'nni', 'rp', 'moo', 'x', 'dge', 'ggo', 'lly', 'kit', 'sh', 'ton', 'wick', 'mbo', 'zu'];
 /** What it's called until somebody gives it a name. */
+// ---------------------------------------------------------------- the championship: the ten best ranches of a season, up a mountain and down again
+export const CLOSES = 7200, STARTS = 3600, SECTIONS = 10, MOSTIN = 10; // seconds before the season ends: its ranking closes, and it begins
+export const WORTH = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1], SHARES = [15, 10, 5], FIRST_PLAN = [0, 1, 2, 0, 1, 2];
+const UP = [2, 2, 2, 0, 0, 0, 1, 1, 1, 2], DOWN = [3, 3, 3, 3, 3, 1, 1, 1, 0, 0], mixed = (all, from, till, salt, luck) => { const l = [...all]; for (let i = till; i > from; i--) { const j = from + luck(salt + i, i - from + 1); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+/** Both courses, from ORE's round when the ranking closed. */
+export const mountain = luck => ({ up: mixed(UP, 0, 8, 800, luck), down: mixed(DOWN, 1, 9, 820, luck) });
+export const roundsOf = n => (n - 1) | 1, blocksOf = n => 10 + roundsOf(n) * 2;
+/** What happens in a block: which of the four stages, and which part of it. */
+export const partOf = (step, n) => { const r = roundsOf(n); return step < 5 ? [0, step] : step < 5 + r ? [1, step - 5] : step < 10 + r ? [2, step - 5 - r] : [3, step - 10 - r]; };
+/** Who meets whom in a round. After all of them everybody met everybody once. */
+export function pairsOf(k, n) { const r = roundsOf(n), m = r + 1, out = []; for (let i = 0; i < m / 2; i++) { const x = i ? 1 + (i - 1 + r - k % r) % r : 0, y = 1 + (m - 2 - i + r - k % r) % r, [a, b] = k & 1 ? [y, x] : [x, y]; if (a < n && b < n) out.push([a, b]); } return out; }
+/** Two sections of a race, as they went for one of them. */
+export const sections = (z, course, k, luck) => [0, 1].map(j => { const at = k * 2 + j, i = (at < 6 ? 0 : 3) + j, spread = z.temper === 3 ? 12 : 18; let t = div(4_000_000, 900 + form(z, NEEDS[course[at]])); t = div(t * (100 - div(spread, 2) - (z.temper === 2 && i >= 3 ? 4 : 0) + luck(70 + i, spread + 1)), 100); const fell = luck(80 + i, 100) < Math.max(2, 14 - div(form(z, 5), 60)); return [fell ? div(t * 118, 100) : t, fell]; });
+/** Places, points and the winner, from what everybody did in the four stages: the time, then wins and health, twice. */
+export function cupResult(did) {
+  const n = did.length, places = [0, 1, 2, 3].map(g => did.map((x, i) => did.filter((y, j) => j !== i && (y[g] === x[g] ? j < i : g & 1 ? y[g] > x[g] : y[g] < x[g])).length + 1)), points = did.map((_, i) => places.reduce((s, p) => s + WORTH[p[i] - 1], 0)), won = did.map((_, i) => places.filter(p => p[i] === 1).length);
+  const place = did.map((_, i) => 1 + did.filter((_, j) => j !== i && (points[j] - points[i] || won[j] - won[i] || places[3][i] - places[3][j]) > 0).length); return { n, places, points, won, place };
+}
+
 export const nameOf = z => z.name ?? START[z.seed % 24] + END[Math.floor(z.seed / 24) % 24];
 /** A copy as it is at this moment. Its numbers are only written down when somebody does something with it. */
 export const asOf = (z, now) => { const x = structuredClone(z); if (!x.gone) pass(x, Math.max(x.seen, Math.min(now, lifeEnds(x)))); return x; };

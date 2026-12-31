@@ -40,11 +40,13 @@ function detailOf(d) {
 }
 
 export class Parties {
-  constructor({ on = false, save = () => {}, get = fetch, now = () => Date.now() } = {}) { Object.assign(this, { on: on === true, save, get, now, kept: new Map(), rest: 0 }); }
-  turn(on) { this.on = on === true; this.kept.clear(); this.save({ on: this.on }); return { on: this.on }; }
+  constructor({ on = false, faces = false, save = () => {}, get = fetch, now = () => Date.now() } = {}) { Object.assign(this, { on: on === true, faces: faces === true, save, get, now, kept: new Map(), rest: 0 }); }
+  turn(on) { this.on = on === true; this.kept.clear(); this.save({ on: this.on, faces: this.faces }); return { on: this.on }; }
+  /** Only the pictures of Hard Hats that people here show as their own. For those it doesn't have to know who's looking, or at whom. */
+  turnFaces(on) { this.faces = on === true; this.save({ on: this.on, faces: this.faces }); return { on: this.faces }; }
   /** One question, remembered for a minute. After a refusal it leaves ORE Party alone for a while and shows what it had. */
-  async ask(path, tidy) {
-    if (!this.on) throw new Error('ORE Party is turned off');
+  async ask(path, tidy, allowed = this.on) {
+    if (!allowed) throw new Error('ORE Party is turned off');
     const had = this.kept.get(path); if (had && this.now() - had.at < FRESH) return had.got ?? had.value;
     if (this.now() < this.rest) { if (had) return had.value; throw new Error('ORE Party asked for a break. Try again in a minute'); }
     const got = (async () => {
@@ -64,8 +66,8 @@ export class Parties {
   }
   /** The picture of one hard hat, as its NFT says. They never change, so one look is enough. */
   async hatPic(no) {
-    if (!this.on || !Number.isInteger(no) || no < 0 || no > 100_000) return null; const had = (this.hats_ ??= new Map()).get(no); if (had) return had;
-    const pic = await this.ask(`/api/nft/${HATS.party}/${no}`, x => partyPicOf(x?.image)).catch(() => null); if (pic) { this.hats_.set(no, pic); if (this.hats_.size > 600) this.hats_.delete(this.hats_.keys().next().value); } return pic;
+    if (!(this.on || this.faces) || !Number.isInteger(no) || no < 0 || no > 100_000) return null; const had = (this.hats_ ??= new Map()).get(no); if (had) return had;
+    const pic = await this.ask(`/api/nft/${HATS.party}/${no}`, x => partyPicOf(x?.image), true).catch(() => null); if (pic) { this.hats_.set(no, pic); if (this.hats_.size > 600) this.hats_.delete(this.hats_.keys().next().value); } return pic;
   }
   /** The name of a party's picture, from the list or its own page. */
   pic(slug) { return this.on ? this.kept.get('/api/parties')?.value?.find(p => p.slug === slug)?.pic ?? this.kept.get(`/api/parties/${slug}/mining?limit=30`)?.value?.pic ?? null : null; }

@@ -9,4 +9,4 @@ FronkChain is a test version. It runs on Solana's devnet, FRONK has no price, an
 does is trying to rob you, whoever they say they are.
 
 **Only download FronkChain from this repository's Releases page.** Every version there has a SHA-256. From 0.17.0 on, the
-wallet can check a zip for you before you open it, and from 0.17.2 on, **Update now** downloads and checks it for you. There is no FRONK token for sale anywhere.
+wallet can check a zip for you before you open it, and from 0.17.3 on, **Update now** downloads and checks it for you. There is no FRONK token for sale anywhere.

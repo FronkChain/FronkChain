@@ -116,7 +116,7 @@ pkg update -y; apt-get full-upgrade -y -o Dpkg::Options::=--force-confold; pkg i
       apt full-upgrade
       pkg install nodejs-lts unzip
       termux-setup-storage
-      unzip ~/storage/downloads/FronkChain-0.17.2.zip
+      unzip ~/storage/downloads/FronkChain-0.17.3.zip
       cd ~/fronkchain
       termux-wake-lock
       node fronk.js
@@ -135,9 +135,12 @@ Keep Android from stopping it:
    - On a Samsung also Settings > Battery > Background usage limits > Never
      auto sleeping apps > add Termux.
    - If Termux says "Process completed (signal 9)", Android closed it. Open it
-     again and repeat the last three commands.
+     again and type  fronk
 
-To start it another day, repeat the last three commands.
+HAS YOUR PHONE RESTARTED? Open Termux, type  fronk  and press Enter. Termux
+reminds you of that each time you open it. Then open the new link it shows: the
+code in it changes with every start. (If "fronk" isn't known yet, repeat the
+last three commands once.)
 To install a newer version, see HowToUpdate.txt.
 
 

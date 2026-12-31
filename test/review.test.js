@@ -104,6 +104,7 @@ test('10: owners of party shares count by their list’s own fingerprint', async
 
 test('8: visitors of an app’s website can’t take up all of a node’s time', async () => {
   let n = 0; const node = { chain: { height: 7 }, appView: () => { n++; const t = performance.now(); while (performance.now() - t < 700); return {}; }, explain: e => e.message }, s = await openGateway(node, { port: 0, app: 1, from: 'https://a.com' }), ask = headers => fetch(`http://127.0.0.1:${s.address().port}/view`, { headers });
+  if (Date.now() % 60_000 > 48_000) await new Promise(r => setTimeout(r, 60_500 - Date.now() % 60_000)); // it counts by the minute
   try { assert.equal((await ask({ 'sec-fetch-site': 'cross-site' })).status, 403); assert.equal(n, 0); const codes = []; for (let i = 0; i < 12; i++) codes.push((await ask({ origin: 'https://a.com' })).status); assert.ok(codes.includes(429), codes.join()); assert.ok(n <= 10); } finally { s.close(); }
 });
 

@@ -17,6 +17,7 @@ import { climb, land, stepOf, stepsAfter } from './climb.js';
 import { Ledger } from './ledger.js';
 import { tally } from './ore.js';
 import { cleanName, nameKey } from './names.js';
+import { away } from './phone.js';
 import { deedsOf, iconOf, iconsOf, ICONS, ORE_ICON, ORE_NEEDED, checkPixels, CHRISTEN_PRICE, cleanText, covered, flaggers, FULL, hunger, LOOSE, MAX_PIXELS, MEAL, MEAL_PRICE, leastStep, petName, pixelStep, PLAY_KINDS, quote, readPixel, readPost, REPLY_PRICE, SIDE, SOCK_MEALS, TEXT_CHARS, TOPIC_PRICE, WEEK, waters } from './play.js';
 import { APP_COLLECTION, baitName, BOARD, CAST_LIFE, chances, covers, dayLeft, FISH_KINDS, formatWeight, POND_PRICE, hasSeen, HHC, BLOBBY, HAWG, MERMAID, JUNK, MYTHIC, MYTHICS, NEAR, OWN, seasonLeft, seasonNow, SHIBA, WEAR, MAX_ROD, prizesOf, RARITY, readRecord, SPECIES, SPOTS, baitRoom, fishName, inTank, tankRoom, tackleName, tankOf, WEATHER, worst } from './fishing.js';
 import { active, drawing, frozen, layOf, matchup, MONSTERS, movePrice, NEW, record, sideOf, SIDES, tilesOf, TURN_BLOCKS, turnBlocks, usable } from './battle.js';
@@ -24,6 +25,7 @@ import { matchup as firstMatchup } from './battle1.js';
 import { LOW, requestSol } from './faucet.js';
 import { OreNames } from './orenames.js';
 import { KEPT as ROUNDS_KEPT, Mining } from './mining.js';
+import { Faces, LOOK } from './faces.js';
 import { Parties } from './parties.js';
 import { cutList, labelOf, ownersText, shareIn, sharesAt, votedText } from './shares.js';
 import { OreChat, STICKERS } from './orechat.js';
@@ -34,7 +36,8 @@ import { makeBeat, readBeat } from './device.js';
 import * as history from './history.js';
 import { gather, rebuild } from './lookup.js';
 import { foodName, prepareRanch, RANCH_KINDS, boutView, fronklingView, raceView, ranchCard, ranchNeeds, ranchNews, ranchNotices, ranchResults, ranchSoon, ranchView } from './ranchview.js';
-import { asCall, dressed, isGame, seen, shownBlock, suiteOf } from './suite.js';
+import { cupCard, cupNotices, cupView, prepareChampion } from './cupview.js';
+import { asCall, dressed, sameGames, isGame, seen, shownBlock, suiteOf } from './suite.js';
 import * as rules from './fronkonomy.js';
 import { farmLevel, fishWay, RODS_AT } from './levels.js';
 import { isCounted, kindOfFish, LOT, lotName, lotOf, roomFor, roomTaken, spare } from './trophies.js';
@@ -82,6 +85,13 @@ function told(x) {
 }
 const KEPT = 10;        // of each kind of fish, the biggest ones that a wallet here caught
 const LINES = 100;                // casts somebody can line up at once
+const spell = s => (s < 5400 ? `${Math.max(1, Math.round(s / 60))} minute${Math.round(s / 60) > 1 ? 's' : ''}` : s < 172_800 ? `${Math.round(s / 3600)} hours` : `${Math.round(s / 86_400)} days`);
+/** What's said while ORE's rounds have stopped. */
+const HOLDS = {
+  idle: 'ORE is waiting for somebody to mine. FronkChain goes on with its next round', over: 'ORE’s round is over, but it hasn’t drawn a winner yet. FronkChain goes on as soon as it does',
+  gone: 'ORE isn’t where it used to be, so FronkChain waits. It may take an update', unclear: 'ORE’s last round can’t be read yet. FronkChain waits until it can, and never guesses',
+  solana: 'Solana has stopped for now, and ORE with it. FronkChain goes on when they do', server: 'Solana’s server isn’t answering. Your node keeps trying',
+};
 const QUIET = 3 * MILESTONE; // blocks a restored wallet has to be silent elsewhere before it signs here
 const SPARE = 100_000n; // 0.1 FRONK of the rewards stays free when they're locked, for fees
 const GATHER = 900; // ms to wait for more actions that can share a post
@@ -92,14 +102,15 @@ const json = v => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toStrin
 /** Which place somebody has by points, or null without any. */
 const placeIn = (l, a) => { const n = l.find(x => x[0] === a)?.[1] ?? 0; return n ? l.filter(x => x[1] > n).length + 1 : null; };
 /** What a line about a newer kind of action needs to say. */
-const extras = op => ({ app: op.app || undefined, pet: op.pet, turn: op.turn, monster: op.monster, move: op.move, post: op.post, on: op.on, parent: op.parent, text: op.text, squares: op.pixels?.length, spot: SPOTS[op.spot]?.name, bait: op.kind === 'bait' ? baitName(op.bait) : op.bait ? tackleName(op.bait) : undefined, level: op.level, count: op.count, times: op.times, fish: ['givefish', 'release'].includes(op.kind) ? op.fish : undefined, icon: ICONS[op.icon], ...farmExtras(op) });
+const extras = op => ({ app: op.app || undefined, pet: op.pet, turn: op.turn, monster: op.monster, move: op.move, post: op.post, on: op.on, parent: op.parent, text: op.text, squares: op.pixels?.length, spot: SPOTS[op.spot]?.name, bait: op.kind === 'bait' ? baitName(op.bait) : op.bait ? tackleName(op.bait) : undefined, level: op.level, count: op.count, times: op.times, fish: ['givefish', 'release'].includes(op.kind) ? op.fish : undefined, icon: ICONS[op.icon], no: op.kind === 'face' ? op.no : undefined, ...farmExtras(op) });
 /** What the newest actions were about, in words. */
 const farmExtras = op => (op.kind === 'farm' ? { plots: op.planted === null ? undefined : op.planted ?? farm.plotsIn(op.mask).length, some: op.planted === null || undefined, crop: op.crop === farm.NOTHING ? null : farm.CROPS[op.crop].name } : op.kind === 'compost' || op.kind === 'rent' ? { field: op.field + 1 } : op.kind === 'cook' ? { crops: [op.first, op.second, op.third].map(farm.cropName), pan: op.fish === farm.NOTHING ? null : SPECIES[op.fish].name, trophy: op.trophy || null }
   : op.kind === 'sell' ? { goods: op.what === LOT ? lotOf(op.item).kind : farm.GOODS[op.what], ...(op.what === LOT && { batch: lotName(`${op.item}:${op.many}`) }), ask: formatAmount(BigInt(op.price)), item: op.item } : op.kind === 'accept' ? { listing: op.listing, ask: formatAmount(BigInt(op.price)) } : ['buy', 'unsell', 'offer', 'unoffer'].includes(op.kind) ? { listing: op.listing } : op.kind === 'bid' ? { auction: op.auction } : op.kind === 'wear' ? { hat: op.hat } : RANCH_KINDS.includes(op.kind) ? { id: op.id, egg: op.egg, stat: op.stat, ate: op.kind === 'nourish' ? foodName(op) : undefined } : op.kind === 'heap' ? { field: op.field + 1, list: said(op.list) } : op.kind === 'gift' || op.kind === 'pack' ? { list: said(op.list) } : op.kind === 'charm' || op.kind === 'combine' ? { charm: op.charm ? charmOf(op.charm)?.name : null, id: op.id } : op.kind === 'order' ? { order: op.order + 1 } : op.kind === 'putup' ? { thing: THINGS[op.thing]?.name } : {});
 const said = l => l.slice(0, 4).map(([c, n]) => { try { return `${n} × ${thing(c)}`; } catch { return ''; } }).filter(Boolean).join(', ') + (l.length > 4 ? ' and more' : '');
 /** What brings somebody FRONK without them doing anything in that block. These get a line of their own in the activity. */
 const HAT_SOON = 900; // seconds before the end of the hat auction in which the bell says so
-const INCOME = ['fishpot', 'fightpot', 'seasonpot', 'harvestpot', 'growpot', 'sold', 'outbid', 'offerback', 'raced', 'fought', 'cup'], earns = e => INCOME.includes(e.type) && e.amount !== '0';
+const ASIDE = ['looking up ORE', 'looking up ORE names', 'looking up Hard Hats', 'looking up party shares', 'passing on the history', 'filling in older blocks'], PASSING = /^Solana RPC \w+ failed/; // jobs that nobody waits for, and trouble that passes
+const INCOME = ['fishpot', 'fightpot', 'seasonpot', 'harvestpot', 'growpot', 'sold', 'outbid', 'offerback', 'raced', 'fought', 'cup', 'champion'], earns = e => INCOME.includes(e.type) && e.amount !== '0';
 const incomeRow = (e, address, nameOf) => ({ kind: e.type, from: address, amount: formatAmount(BigInt(e.amount)), ...(e.by && { to: e.by, toName: nameOf(e.by) }), ...(e.type === 'outbid' && { auction: e.no }), ...(e.type === 'offerback' && { listing: e.listing, why: e.why }), ...(e.type === 'sold' && { goods: soldName(e).name }), ...(e.place && { place: e.place }) });
 const reviveOp = op => ({ ...op, amount: BigInt(op.amount) });
 const revivePost = p => (p.op ? { ...p, op: reviveOp(p.op) } : p.ops ? { ...p, ops: p.ops.map(reviveOp) } : p);
@@ -346,7 +357,8 @@ export class FronkNode {
     this.mining = genesis.oreNetwork === 'demo' || !ore ? null : new Mining({ ore, past: kept });
     this.pictures = new Pictures();
     this.oreChat = new OreChat({ on: this.store.read('orechat.json', {}).on, save: x => this.store.write('orechat.json', x) });
-    this.parties = new Parties({ on: this.store.read('parties.json', {}).on, save: x => this.store.write('parties.json', x) });
+    { const kept = this.store.read('parties.json', {}); this.parties = new Parties({ on: kept.on, faces: kept.faces, save: x => this.store.write('parties.json', x) }); }
+    this.faces = new Faces({ call: async (method, params) => { await this.ore.spare?.(method); return this.ore.call(method, params, 3); } }); // whose Hard Hat is whose
     this.snapshots = new Map();
     fs.rmSync(path.join(this.store.dir, 'looked-up'), { recursive: true, force: true });
     this.older = this.store.olderBlocks(genesis); // blocks from before we joined, for the explorer only
@@ -600,11 +612,14 @@ export class FronkNode {
     // Did we get a photo of the round that just ended? One that we only joined halfway counts as well.
     if (this.board && b.roundId === this.board.roundId + 1n) this.photos = [...(this.photos ?? []), this.snapshots.has(this.board.roundId)].slice(-4);
     const turned = this.board && b.roundId !== this.board.roundId;
+    // When something last moved there: a round that begins after a long wait isn't a wait any more
+    if (!this.board || b.slot > this.board.slot) { if (at - (this.slotAt ?? at) > (this.holdAfter ?? 240) / 4) this.movedAt = at; this.slotAt = at; }
+    if (b.endSlot !== this.board?.endSlot) this.movedAt = at; // (also at the first look: a node that has just started waits a while before it says anything)
     this.board = { ...b, at };
     this.latest = b.roundId - 1n;
     if (turned) this.turned = at;
-    // From when betting closes until the round has been read, older rounds let it go first.
-    if (this.behind() <= 2) this.ore.rush = (b.endSlot < 2n ** 60n && b.slot >= b.endSlot) || (this.latest >= this.world.nextRound && !this.rounds.has(this.latest) && this.clock() - (this.turned ?? 0) < 20) ? Date.now() + 4000 : 0;
+    // From when betting closes until the round has been read, older rounds let it go first. Half a minute at most: if ORE stops there, whoever has just come still has to read the last one.
+    if (this.hold()) this.ore.rush = 0; else if (this.behind() <= 2) this.ore.rush = (b.slot >= b.endSlot && b.slot < b.endSlot + 90n) || (this.latest >= this.world.nextRound && !this.rounds.has(this.latest) && this.clock() - (this.turned ?? 0) < 20) ? Date.now() + 4000 : 0;
     if (turned) this.rouse('finishing rounds', 'making blocks');
     if (b.endSlot < 2n ** 60n && b.slot > b.endSlot + 3n && !this.snapshots.has(b.roundId)) {
       try { this.snapshots.set(b.roundId, await this.ore.snapshot(b.roundId, b.endSlot)); } catch { /* try again next time round, or do without */ }
@@ -677,6 +692,15 @@ export class FronkNode {
   /** Solana's own time right now, or slightly before it. */
   get ledgerNow() { return this.solanaTime ? this.solanaTime + Math.max(0, this.clock() - this.solanaAt) : 0; }
 
+  /**
+   * A block couldn't be worked out, which should never happen. Half of it may be in the ledger by now, and going on with that
+   * would take this node somewhere nobody else is. So it goes back to the last good one, waits a while, and tries again.
+   */
+  startOver(round, why) {
+    this.stuck = { id: round.id, until: this.clock() + 60 }; this.log(`Block ${this.chain.heightOf(round.id)} can’t be worked out (${why.message}). Going back to the one before`);
+    this.milestones.clear(); const { chain, cursor } = this.store.replay(this.genesis, (c, at) => this.milestone(c, at)); this.chain = chain; this.readTo = this.archivedTo = cursor; this.inbox = [];
+  }
+
   /** A server listed a post after we'd moved past it. Go back and take it into account. */
   redo(time) {
     const rounds = this.store.rollback(time, this.genesis.timing.produceBy);
@@ -696,6 +720,21 @@ export class FronkNode {
    * Keep a transfer that is genuine and not used yet, even if it can't go through right now:
    * the one it depends on may simply not have reached us.
    */
+  /** Who has how much waiting. Counted once, not again for every new one, or a flood would keep a node busy for a long time. */
+  line() {
+    const { pending } = this; if (this.line_?.of === pending && this.line_.size === pending.length) return this.line_;
+    const waiting = new Map(); for (const p of pending) waiting.set(p.op.from, (waiting.get(p.op.from) ?? 0) + 1);
+    return this.line_ = { of: pending, size: pending.length, waiting, sigs: new Set(pending.map(p => p.op.sig)), unfunded(funded) { const n = new Set(); let all = 0; for (const [a, k] of waiting) if (!funded(a)) { n.add(a); all += k; } return all; } };
+  }
+  /**
+   * The list is full. What can't go through as things are, because a number before it is missing, somebody can't pay for it
+   * or the rules say no, costs its sender nothing, so it mustn't keep out what can. Only the newest few hundred of those stay.
+   */
+  tidyLine() {
+    if (this.tidied === this.pending && this.line().size === this.tidiedAt) return;
+    const real = new Set(this.outlook_().real), stuck = this.pending.filter(p => !p.sentAt && !real.has(p.op)), go = new Set(stuck.slice(0, Math.max(0, stuck.length - UNFUNDED)));
+    if (go.size) this.pending = this.pending.filter(p => !go.has(p)); this.tidied = this.pending; this.tidiedAt = this.pending.length;
+  }
   queue(op, own) {
     if (farm.FARM_KINDS.includes(op.kind) && !this.chain.refighting(this.chain.height + 1)) return false;
     if (op.kind === 'icon' ? !this.chain.refishing(this.chain.height + 1) : op.kind === 'move' ? !this.chain.fighting(this.chain.height + 1) || (op.monster >= NEW && !this.chain.refighting(this.chain.height + 1)) : FISH_KINDS.includes(op.kind) ? !this.chain.fishing(this.chain.height + 1) : PLAY_KINDS.includes(op.kind) && !this.chain.playing(this.chain.height + 1)) return false; // too early
@@ -703,26 +742,26 @@ export class FronkNode {
     if (op.kind === 'move' && op.turn < this.chain.battle?.turn) return false;
     if (op.kind === 'play' && (!this.chain.apping(this.chain.height + 1) || !this.playWaits(op) || op.block > this.chain.height + 1 + apps.PLAY_LIFE)) return false;
     if (op.kind === 'cast' && (!this.castWaits(op) || op.block > this.chain.height + 1 + CAST_LIFE)) return false;
-    if (this.pending.some(p => p.op.sig === op.sig) || op.nonce < next || op.nonce > next + PER_SENDER || !genuine(op, this.chain.id, this.lean)) return false;
+    if (this.line().sigs.has(op.sig) || op.nonce < next || op.nonce > next + PER_SENDER || !genuine(op, this.chain.id, this.lean)) return false;
     // Some actions carry no FRONK, and what's signed doesn't mention any. A copy with an amount added can't go through, so it mustn't take the real one's place.
     if (op.amount !== 0n && ['link', 'unlink', 'flag', 'givefish', 'icon', ...farm.FREE_KINDS].includes(op.kind) && !(op.kind === 'farm' && op.crop !== farm.NOTHING)) return false;
     if (!own) {
       // Room is kept for people who can pay. Others may be waiting for FRONK that's on its way, so
       // a few hundred of those are fine, but empty wallets can't fill the list.
       const funded = a => this.chain.balance(a) + this.chain.waitingSum(a) >= (this.chain.fee || 1n) || this.chain.locked.has(a);
-      const waiting = new Map();
-      let unfunded = 0;
-      for (const p of this.pending) { waiting.set(p.op.from, (waiting.get(p.op.from) ?? 0) + 1); if (!p.sentAt && !funded(p.op.from)) unfunded++; }
+      if (this.pending.length >= QUEUE) this.tidyLine();
+      const { waiting } = this.line(), unfunded = funded(op.from) ? 0 : this.line().unfunded(funded);
       if ((waiting.get(op.from) ?? 0) >= PER_SENDER || (!funded(op.from) && unfunded >= UNFUNDED)) return false;
       if (this.pending.length >= QUEUE) { // full: whoever has the most waiting gives up their last one
         const others = this.pending.filter(p => !p.sentAt);
-        const [busiest, count] = [...waiting].filter(([a]) => others.some(p => p.op.from === a)).reduce((a, b) => (b[1] > a[1] ? b : a), [null, 0]);
+        const [busiest, count] = [...waiting].filter((of => ([a]) => of.has(a))(new Set(others.map(p => p.op.from)))).reduce((a, b) => (b[1] > a[1] ? b : a), [null, 0]);
         if (count <= (waiting.get(op.from) ?? 0) + 1) return false;
         const last = others.filter(p => p.op.from === busiest).reduce((a, b) => (b.op.nonce > a.op.nonce ? b : a));
         this.pending = this.pending.filter(p => p !== last);
       }
     }
-    this.pending.push({ op, since: this.clock(), ...(own && { sentAt: this.clock() }) });
+    const line = this.line(); this.pending.push({ op, since: this.clock(), ...(own && { sentAt: this.clock() }) });
+    line.sigs.add(op.sig); line.waiting.set(op.from, (line.waiting.get(op.from) ?? 0) + 1); line.size++;
     if (own) this.store.write('pending.json', this.pending); else this.unsaved = true;
     return true;
   }
@@ -749,6 +788,7 @@ export class FronkNode {
         }
       }
     }
+    if (!this.core && !ready.some(op => ['call', 'play'].includes(op.kind))) sameGames(this.chain, chain);
     return { chain: this.core ? chain : dressed(chain), ready: ready.map(op => this.asGame(op)), real: ready };
   }
   projected() { return this.outlook().chain; }
@@ -1322,6 +1362,7 @@ export class FronkNode {
     for (; ;) {
       const round = this.rounds.get(this.chain.nextRound);
       if (!round) return;
+      if (this.stuck?.id === round.id && this.clock() < this.stuck.until) return;
       const all = this.inbox.filter(m => m.post).map(m => ({ ...m.post, time: m.time }));
       const { cut, made } = this.chain.cutoff(round, all), swift = this.chain.swift(this.chain.height + 1);
       // Once we've seen the winning block, look once more in case another landed in the same second.
@@ -1332,7 +1373,7 @@ export class FronkNode {
       const used = this.inbox.slice(0, n);
       const posts = used.filter(m => m.post && (swift || m.post.type !== 'mail')).map(m => ({ ...m.post, time: m.time }));
       const cursor = used.at(-1)?.signature ?? this.archivedTo;
-      const block = this.chain.step(round, posts);
+      let block; try { block = this.chain.step(round, posts); } catch (e) { this.startOver(round, e); throw e; }
       this.note([block]);
       this.store.archive(this.chain, round, posts, cursor);
       this.record(round, posts, block);
@@ -1431,7 +1472,7 @@ export class FronkNode {
       }
     }
     // Remind the others about our own transfers if they're taking unusually long.
-    const again = this.pending.filter(p => p.sentAt && now - p.sentAt >= timing.produceBy * 3); for (const p of again) p.sentAt = now;
+    const again = this.hold() ? [] : this.pending.filter(p => p.sentAt && now - p.sentAt >= timing.produceBy * 3); // nobody can take them while ORE has stopped for (const p of again) p.sentAt = now;
     for (const text of this.inPosts(again.map(p => p.op))) await this.ledger.post(text);
     for (const c of this.chain.checks) {
       const key = this.mine(c.checker), id = `check:${c.round}`;
@@ -1476,6 +1517,7 @@ export class FronkNode {
   /** How long to wait before looking again: briefly while a round is being decided, longer otherwise. */
   pace(ore) {
     const b = this.board, quick = this.poll / 4;
+    if (this.hold()) return this.poll * 2; // no hurry, and the servers will be glad
     if (!b || !this.chain.swift(this.chain.heightOf(b.roundId)) || (!ore && this.behind() > 5)) return this.poll; // photos of live rounds matter most to those who are behind
     const left = (Number(b.endSlot - b.slot) * (this.slotSecs ?? SLOT)) - (this.clock() - b.at);
     if (ore) return b.endSlot > 2n ** 60n ? this.poll / 2 : left > 0 ? Math.min(this.poll, Math.max(quick, left * 1000)) : quick;
@@ -1501,7 +1543,7 @@ export class FronkNode {
       while (!this.stopped) {
         let again = false;
         try { again = await job(); delete this.problems[name]; } catch (e) {
-          if (this.problems[name] !== e.message) this.log(`Problem (${name}): ${e.message}`);
+          if (this.problems[name] !== e.message && !this.held) this.log(`Problem (${name}): ${e.message}`);
           this.problems[name] = e.message;
         }
         let nap = this.poll; try { nap = every(); } catch { /* the usual pause, then */ } // nothing may ever end a loop
@@ -1514,6 +1556,7 @@ export class FronkNode {
       loop('finishing rounds', () => this.readEndings(), () => this.pace()),
       loop('reading ORE', () => this.readOre(), () => this.poll),
       loop('following the chain', async () => { await this.skipAhead(); await this.readInbox(); this.advance(); this.report(); }, () => this.inboxPace()),
+      loop('noticing when ORE stops', () => this.sayHold(), () => this.poll),
       loop('making blocks', () => this.work(), () => this.pace() / 2),
       loop('agreeing on checkpoints', () => this.agree(), () => this.poll),
       loop('looking up party shares', () => this.shareWithOwners(), () => this.poll),
@@ -1523,6 +1566,7 @@ export class FronkNode {
       loop('passing on notices', () => this.passOn(), () => this.poll * 5),
       loop('locking rewards', () => this.lockRewards(), () => this.poll * 2),
       loop('looking up ORE', () => this.lookUpOre(), () => this.poll * 4),
+      loop('looking up Hard Hats', () => this.lookUpFaces(), () => this.poll * 4),
       ...(this.oreNames ? [loop('looking up ORE names', () => this.lookUpNames(), () => 2000)] : []),
       loop('casting again', () => this.castAgain(), () => this.pace()),
       loop('looking after invites', () => this.invites.look(), () => this.poll * 4),
@@ -1541,7 +1585,7 @@ export class FronkNode {
       if (!this.world.waiting.has(from)) throw new Error('There is nothing left to claim');
       kind = 'transfer'; to = from; amount = '0.000001';
     } else if (kind === 'transfer' && to === from) throw new Error('You cannot send FRONK to yourself');
-    if (!Object.hasOwn(FIELDS, kind) && !RANCH_KINDS.includes(kind) && !VILLAGE_KINDS.includes(kind) && !TRIP_KINDS.includes(kind) && kind !== 'nocast') throw new Error('Unknown action');
+    if (!Object.hasOwn(FIELDS, kind) && !RANCH_KINDS.includes(kind) && !VILLAGE_KINDS.includes(kind) && !TRIP_KINDS.includes(kind) && kind !== 'nocast' && kind !== 'champion' && kind !== 'face') throw new Error('Unknown action');
     if (!isAddress(from)) throw new Error('Choose a wallet first');
     if (kind === 'transfer' && !isAddress(to)) throw new Error('That is not a valid FRONK address');
     if (kind === 'transfer' && isWeak(to)) throw new Error('Nobody owns that address, and anybody could take FRONK sent to it');
@@ -1552,6 +1596,12 @@ export class FronkNode {
       const op = kind === 'nocast' ? { kind, amount: 0n } : { kind: 'casts', spot: Number(more.spot ?? 0), tile: Number(more.tile ?? 12), wide: !!more.wide, bait: Number(more.bait ?? 0), times: n, amount: this.rowPrice(n, more) };
       return this.prepare({ from, ...asCall(op, this.suite) });
     }
+    if (kind === 'face') {
+      const no = Number(more.no ?? 0); if (!this.mountain) throw new Error('Pictures come with the next games update'); if (!Number.isInteger(no) || no < 0 || no > 999_999) throw new Error('There is no such Hard Hat');
+      if (no) { const has = this.faces.has(no, this.walletsOf(from)); if (!has) throw new Error(has === null ? 'Solana didn’t say who has that Hard Hat. Try again in a minute' : 'That Hard Hat isn’t in your wallet'); }
+      return this.prepare({ from, ...asCall({ kind, no, amount: 0n }, this.suite) });
+    }
+    if (kind === 'champion') return this.prepare({ from, ...asCall({ kind, amount: 0n, ...prepareChampion(this, plan, from, more) }, this.suite) });
     if (kind === 'little' && !this.newest) throw new Error('Little races open with the next games update');
     if (RANCH_KINDS.includes(kind)) { const { plan: moves, ...rest } = more; return this.prepare({ from, ...asCall({ kind, ...prepareRanch(plan, kind, from, { ...rest, name, plan: moves }) }, this.suite) }); }
     if (kind === 'help' && this.newest && !growingFields(plan, from)) throw new Error('Plant something at your own farm first');
@@ -1770,10 +1820,11 @@ export class FronkNode {
     const no = this.suite;
     await this.act({ kind: 'transfer', from, to: this.appInfo(no).address, amount: fund }); await this.act({ kind: 'call', from, app: no, data: '09' });
   }
-  /** Which games the chain runs. For about a day around an update they're still the ones before: `newRules` is what 0.17.1 brought, `newest` what this download did. */
+  /** Which games the chain runs. For about a day around an update they're still the ones before: `newRules` is what 0.17.1 brought, `newest` what 0.17.2 did, and `mountain` is the championship, from 0.17.3. */
   get gamesNow() { return this.suite ? OLD_GAMES.indexOf(apps.readApp(this.world, this.suite).code) : -1; }
   get newRules() { return this.gamesNow < 0 || this.gamesNow >= 4; }
-  get newest() { return this.gamesNow < 0; }
+  get newest() { return this.gamesNow < 0 || this.gamesNow >= 5; }
+  get mountain() { return this.gamesNow < 0 && !!this.world.ranch && !!this.world.calendar; }
   /** For the founder: a newer version of the games that came with this download, if the chain still has the one it follows. */
   gamesUpdate() {
     const no = this.suite, founder = this.genesis.founder; if (this.core || !no || !this.mine(founder)) return null;
@@ -2536,6 +2587,27 @@ export class FronkNode {
     this.ore_.set(due, { amount: await this.ore.oreOf(due), at: now });
     this.worn = null;
   }
+  /** Somebody's wallets on Solana: the address itself, and the other side of a mining link. Both were proven with a signature. */
+  walletsOf(a) { return [a, this.world.links.get(a), this.world.minerFor(a)].filter(Boolean); }
+  /** While somebody is looking: whether everybody with a picture still has that Hard Hat. */
+  async lookUpFaces() {
+    if (!this.ore || this.genesis.oreNetwork === 'demo' || !this.world.faces?.size || this.latest === null || this.behind() > 1 || this.clock() - (this.watched ?? 0) > 60) return;
+    const all = [...this.world.faces.values()], now = Date.now(); if (now - (this.facesAt ?? 0) < LOOK && all.every(n => this.faces.held.has(n))) return;
+    if (now - (this.facesTried ?? 0) < 60_000) return; this.facesTried = now; await this.faces.look(all); this.facesAt = now;
+  }
+  /** Who shows which Hard Hat. Only what's true: whoever sold theirs isn't in here, whatever they once picked. Two linked wallets share a picture unless each has its own. */
+  shownFaces() {
+    const { world: chain } = this, out = {}; if (!chain.faces?.size) return out;
+    for (const [a, no] of chain.faces) if (this.faces.has(no, this.walletsOf(a))) out[a] = no;
+    for (const a of Object.keys(out)) { const other = chain.links.get(a) ?? chain.minerFor(a); if (other && !out[other] && !chain.faces.has(other)) out[other] = out[a]; }
+    return out;
+  }
+  /** The Hard Hats that one wallet could show, straight from Solana. */
+  async hatsFor(address) {
+    if (!isAddress(address)) throw new Error('Choose a wallet first'); const linked = !!(this.world.links.get(address) ?? this.world.minerFor(address)), base = { linked, soon: !this.mountain };
+    if (!this.ore?.call || this.genesis.oreNetwork === 'demo') return { ...base, off: true, numbers: [] };
+    const own = this.walletsOf(address); return { ...base, numbers: (await this.faces.everyone()).filter(x => own.includes(x[1])).map(x => x[0]) };
+  }
   /** Who mines and holds here, a few at a time, so that the page can show their ORE usernames. */
   async lookUpNames() {
     const { world: chain, oreNames } = this;
@@ -2635,7 +2707,7 @@ export class FronkNode {
     // Said once each time a node drops out. It stays on the list until the node is back.
     const out_ = this.wallets.filter(w => chain.locked.has(w.address) && !this.presence(w.address).on), told = this.seen_.quiet = (this.seen_.quiet ?? []).filter(a => out_.some(w => w.address === a));
     const quiet = out_.map(w => ({ kind: 'quiet', address: w.address, name: this.nameOf(w.address), ...this.presence(w.address), fresh: !told.includes(w.address), height: chain.height }));
-    return [...quiet, ...this.hatSoon(outside), ...this.turnNotice(outside, selected), ...out.sort((a, b) => b.height - a.height).slice(0, 40)];
+    return [...quiet, ...cupNotices(this, own, who), ...this.hatSoon(outside), ...this.turnNotice(outside, selected), ...out.sort((a, b) => b.height - a.height).slice(0, 40)];
   }
   /** How your latest casts and moves turned out, and what others sent you, for the pop-ups. Only the last few blocks. */
   results(outside, quieted = [], selected) {
@@ -2649,7 +2721,7 @@ export class FronkNode {
         if (x.type === 'move' && sent.size) out.push({ kind: 'move', height: h, picked: sent.has(x.address), monster: MONSTERS[x.monster].name, move: MONSTERS[x.monster].moves[x.move].name, foe: MONSTERS[x.foe].name, hit: !!x.hit, damage: x.damage ?? 0, healed: x.healed ?? 0, ko: scored(x) });
       }
     }
-    const told = this.notices(outside, quieted, selected).filter(n => n.height >= from && ['tip', 'transfer', 'givefish', 'fishpot', 'fightpot', 'seasonpot', 'reply', 'mention', 'golden', 'harvestpot', 'growpot', 'sold', 'bought', 'outbid', 'newhat', 'castsdone', 'invited', 'offer', 'offerback', 'egg', 'hatched', 'grown', 'fought', 'cup'].includes(n.kind));
+    const told = this.notices(outside, quieted, selected).filter(n => n.height >= from && ['tip', 'transfer', 'givefish', 'fishpot', 'fightpot', 'seasonpot', 'reply', 'mention', 'golden', 'harvestpot', 'growpot', 'sold', 'bought', 'outbid', 'newhat', 'castsdone', 'invited', 'offer', 'offerback', 'egg', 'hatched', 'grown', 'fought', 'cup', 'cupsoon', 'champion'].includes(n.kind));
     // Only a pop-up: the farm says it too, for as long as those plots are empty.
     for (const a of Object.keys(this.late)) { const l = own(a) && this.late[a].height >= from && this.lateOf(a); if (l) out.push({ kind: 'late', height: l.height, to: who(a), n: l.plots.length, crop: l.crop }); }
     out.push(...ranchSoon(chain, own, who, many)); out.push(...this.lodeNews(outside).filter(l => l.height >= from && this.clock() - l.time < 900));
@@ -2907,9 +2979,15 @@ export class FronkNode {
   /** Say so in the terminal when we fall behind, make progress, or catch up. */
   report() {
     if (this.latest === null) return;
-    const { catchingUp, message } = this.status();
+    const { catchingUp, message, paused } = this.status(); if (paused) return;
     if (catchingUp && this.clock() - (this.saidAt ?? 0) > 60) { this.log(message); this.saidAt = this.clock(); this.wasBehind = true; }
     if (!catchingUp && this.behind() <= 3) { if (this.wasBehind !== false) this.log(`Up to date at block ${this.world.height}`); this.wasBehind = false; }
+  }
+  /** And when ORE stops, and goes on. */
+  sayHold() {
+    const { message, paused } = this.status(), at = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (paused && !this.held) { this.held = paused; this.log(`${message}. Last heard at ${at(paused.since)}. Nothing is lost, and there’s nothing you need to do`); }
+    if (!paused && this.held) { this.log(`${this.held.why === 'server' ? 'Solana’s server answers again' : 'ORE goes on, and so does FronkChain'}, after ${spell(this.clock() - this.held.since)}`); this.held = null; }
   }
 
   /** Leave a moment for Solana's listings to catch up before using them. */
@@ -2927,6 +3005,8 @@ export class FronkNode {
   async pictureFor(kind, of) {
     if (this.genesis.oreNetwork === 'demo') return null;
     if (kind === '/api/orestick') return this.oreChat.on ? this.pictures.sticker(Object.hasOwn(STICKERS, of) ? STICKERS[of] : null) : null;
+    if (kind === '/api/face') return this.pictures.party(await this.parties.hatPic(/^\d{1,6}$/.test(of) ? Number(of) : -1)); // (ORE Party can be off for everything else)
+    if (kind === '/api/hatpic' && !this.parties.on) return null;
     if (kind === '/api/hatpic') return this.pictures.party(await this.parties.hatPic(/^\d{1,6}$/.test(of) ? Number(of) : -1));
     return kind === '/api/partypic' ? this.pictures.party(this.parties.pic(of)) : isAddress(of) ? this.pictures.face(of, this.oreChat.pic(of) ?? this.oreNames?.pic(of)) : null;
   }
@@ -2999,16 +3079,35 @@ export class FronkNode {
 
   behind() { return Number(this.latest - this.world.nextRound) + 1; }
 
+  /**
+   * ORE's rounds are this chain's clock. When they stop, for whatever reason, there's nothing wrong here and nothing to do: the
+   * ledger stands still, and goes on with the next round by itself. Says since when and why, or null when everything runs.
+   */
+  hold() {
+    const { board: b } = this, now = this.clock(), wait = this.holdAfter ?? 240; if (this.latest === null || !b) return null;
+    const last = this.world.last?.time ?? 0, moved = Math.max(this.turned ?? 0, this.movedAt ?? 0, last), since = last || moved, id = this.world.nextRound;
+    if (/^ORE was not found/.test(this.problems['watching ORE'] ?? '')) return { why: 'gone', since };
+    if (now - last >= wait && /^Round \d+(:| has no ending)/.test(this.problems['reading ORE'] ?? '')) return { why: 'unclear', since };
+    if (now - b.at > Math.max(wait / 3, this.poll / 250)) return { why: 'server', since: Math.floor(b.at) };
+    if (now - moved < wait || this.behind() > 1 || (this.behind() === 1 && [this.early, this.endings, this.rounds].some(m => m.has(id)))) return null;
+    if (now - (this.slotAt ?? now) > wait / 4) return { why: 'solana', since };
+    if (b.endSlot > 2n ** 60n) return { why: 'idle', since };
+    return b.slot > b.endSlot || this.behind() === 1 ? { why: 'over', since } : null; // a longer round is still a round
+  }
+
   status() {
-    const problem = Object.values(this.problems)[0];
+    const hold = this.hold(); if (hold) return { paused: hold, message: HOLDS[hold.why] };
+    // Solana's server says no now and then, and it's asked again a moment later. That's only worth a word here while it keeps the chain
+    // from being followed. (Everything that went wrong is in the window the node runs in.)
+    const wrong = Object.entries(this.problems).filter(([job]) => !ASIDE.includes(job)).map(x => x[1]), problem = wrong.find(x => !PASSING.test(x)), busy = wrong.length > 0;
     if (problem) return { error: true, message: problem };
-    if (this.latest === null) return { message: 'Connecting to Solana' };
+    if (this.latest === null) return busy ? { error: true, message: 'Solana isn’t answering yet. Trying again' } : { message: 'Connecting to Solana' };
     // Even a fully caught-up node waits about 2.5 minutes for each block's maker, so the
     // last three rounds are always still settling.
     const behind = this.behind(), missing = this.missing();
     if (behind > 3) {
       const goal = this.world.height + behind - (this.world.swift(this.world.height + 1) ? 0 : 2);
-      return { catchingUp: true, message: `Catching up: block ${this.world.height} of ${goal}${missing ? `, ${missing} missed ${missing === 1 ? 'round' : 'rounds'} left to read${this.perRound && missing * this.perRound > 45 ? `, about ${Math.round(missing * this.perRound / 60) || 1} min` : ''}` : ''}${this.photos?.length > 2 && this.photos.filter(x => !x).length > 2 ? '. This connection also misses new rounds as they end, so it can hardly catch up. A slow or shared connection does that. The README says how to use a server of your own' : ''}` };
+      return { catchingUp: true, message: `Catching up: block ${this.world.height} of ${goal}${missing ? `, ${missing} missed ${missing === 1 ? 'round' : 'rounds'} left to read${this.perRound && missing * this.perRound > 45 ? `, about ${Math.round(missing * this.perRound / 60) || 1} min` : ''}` : ''}${this.photos?.length > 2 && this.photos.filter(x => !x).length > 2 ? '. This connection also misses new rounds as they end, so it can hardly catch up. A slow or shared connection does that. The README says how to use a server of your own' : ''}${busy ? '. Solana’s server is busy, so it takes longer' : ''}` };
     }
     if (this.sealed) return { error: true, message: 'Following along, but needs your password to take part' };
     if (this.sol !== null && this.sol < 0.001) return { error: true, message: this.coming ? 'Following along, test SOL is on its way' : 'Following along, but needs test SOL to post' };
@@ -3052,7 +3151,8 @@ export class FronkNode {
     const share = this.wallets.reduce((n, w) => n + (chain.locked.get(w.address) ?? 0n), 0n);
     const r = this.lastRound;
     return {
-      fronkAway: !!chain.trip?.left, goodDay: goodDay(chain) && (({ key, name, good, until }) => ({ key, name, good, until }))(goodDay(chain)), gamesUpdate: this.gamesUpdate(), myApps: this.myApps(), gamesPaused: (this.suite && this.appInfo(this.suite).paused) || null, lean: this.lean, oreNames: this.oreNames?.stamp ?? 0, icons: this.icons(), worn: Object.fromEntries([...chain.worn.keys()].map(a => [a, hatOf(chain, a)])), farmFrom: chain.refighting(chain.height + 1) ? null : chain.refightFrom, iconFrom: chain.refishing(chain.height + 1) ? null : chain.refishFrom, socks: Object.fromEntries(chain.socks), hats: Object.fromEntries(chain.hats), playFrom: chain.playing(chain.height + 1) ? null : chain.playFrom, fightFrom: chain.fighting(chain.height + 1) ? null : chain.fightFrom, fishFrom: chain.fishing(chain.height + 1) ? null : chain.fishFrom, update: this.update(), notice: this.mine(this.genesis.founder) ? { version: this.notice?.version ?? null, before: this.notice?.before ?? null } : null, backup: { at: this.saved.at ?? null, missing: this.wallets.filter(w => !this.saved.wallets.includes(w.address)).map(w => w.name) }, attention: this.attention(outside?.address, quieted, selected), history: this.history(), results: this.results(outside?.address, quieted, selected), todo: this.todo(outside?.address, quieted, selected), reactions: this.reactions ?? [], contacts: this.contacts, economy: this.economy(), version: VERSION, status: this.status(), fast: !!chain.swift(chain.height + 1), fee: formatAmount(chain.fee), progress: this.progress(), network: this.network(), demo: this.genesis.oreNetwork === 'demo', postNetwork: this.genesis.postNetwork,
+      ...(this.starts && { starts: this.starts }),
+      fronkAway: !!chain.trip?.left, goodDay: goodDay(chain) && (({ key, name, good, until }) => ({ key, name, good, until }))(goodDay(chain)), gamesUpdate: this.gamesUpdate(), myApps: this.myApps(), gamesPaused: (this.suite && this.appInfo(this.suite).paused) || null, lean: this.lean, oreNames: this.oreNames?.stamp ?? 0, faces: this.shownFaces(), facesOn: this.parties.on || this.parties.faces, partiesOn: this.parties.on || undefined, icons: this.icons(), worn: Object.fromEntries([...chain.worn.keys()].map(a => [a, hatOf(chain, a)])), farmFrom: chain.refighting(chain.height + 1) ? null : chain.refightFrom, iconFrom: chain.refishing(chain.height + 1) ? null : chain.refishFrom, socks: Object.fromEntries(chain.socks), hats: Object.fromEntries(chain.hats), playFrom: chain.playing(chain.height + 1) ? null : chain.playFrom, fightFrom: chain.fighting(chain.height + 1) ? null : chain.fightFrom, fishFrom: chain.fishing(chain.height + 1) ? null : chain.fishFrom, update: this.update(), notice: this.mine(this.genesis.founder) ? { version: this.notice?.version ?? null, before: this.notice?.before ?? null } : null, backup: { at: this.saved.at ?? null, missing: this.wallets.filter(w => !this.saved.wallets.includes(w.address)).map(w => w.name) }, attention: this.attention(outside?.address, quieted, selected), history: this.history(), results: this.results(outside?.address, quieted, selected), todo: this.todo(outside?.address, quieted, selected), reactions: this.reactions ?? [], contacts: this.contacts, economy: this.economy(), version: VERSION, status: this.status(), fast: !!chain.swift(chain.height + 1), fee: formatAmount(chain.fee), progress: this.progress(), network: this.network(), demo: this.genesis.oreNetwork === 'demo', postNetwork: this.genesis.postNetwork,
       filling: this.joined && this.fill && !this.fill.finished ? this.filling : null, mismatch: this.mismatch,
       joined: this.joined && { height: this.joined.height, by: this.joined.by, agreed: this.joined.why === 'lockers' },
       bare: chain.bare || this.core || undefined, core: this.core || undefined, nogrant: this.genesis.grant === '0' || undefined, height: chain.height, fingerprint: chain.height ? chain.fingerprint.slice(0, 8) : null, supply: formatAmount(chain.supply), maxSupply: formatAmount(MAX_SUPPLY), namePrice: formatAmount(this.outlook().chain.namePrice),
@@ -3068,7 +3168,7 @@ export class FronkNode {
         checks: blocks.flatMap(b => b.checked).filter(c => c.ok && this.mine(c.checker)).length, recent: blocks.length,
       },
       wallets: all.map(w => ({
-        name: name(w.address), publicName: this.world.publicName(w.address) ?? '', claiming: ready.filter(op => op.kind === 'name' && op.from === w.address).at(-1)?.name ?? null, address: w.address, outside: !!w.outside, iconComing: ready.some(op => op.kind === 'icon' && op.from === w.address), linking: ready.filter(op => (op.kind === 'link' || op.kind === 'unlink') && op.from === w.address).map(op => (op.kind === 'link' ? { node: { address: op.to, name: name(op.to) } } : { off: true })).at(-1) ?? null, icon: iconOf(plan, w.address, this.hasOre(w.address)), icons: [...(this.hasOre(w.address) ? [ORE_ICON] : []), ...iconsOf(plan, w.address)], hats: farmCard(chain, w.address)?.hats ?? [], hatComing: ready.filter(op => op.kind === 'wear' && op.from === w.address).at(-1)?.hat ?? null, link: this.linkOf(w.address), benched: chain.benched(w.address), presence: chain.locked.has(w.address) ? this.presence(w.address) : null, paused: this.paused[w.address] ? { ...this.paused[w.address], until: (this.paused[w.address].since ?? this.top()) + QUIET + 5 } : null, autolock: w.outside ? null : { on: !!this.auto[w.address]?.on, at: formatAmount(BigInt(this.auto[w.address]?.at ?? UNIT)), earned: formatAmount(BigInt(this.auto[w.address]?.earned ?? 0)), sent: !!this.auto[w.address]?.sent }, waiting: formatAmount(chain.waitingSum(w.address)), expires: chain.waitingFor(w.address).length ? chain.expiry(chain.waitingFor(w.address)[0][0]) - chain.height : null, balance: formatAmount(chain.balance(w.address)), ...purse(w.address), after: formatAmount(plan.balance(w.address)),
+        name: name(w.address), publicName: this.world.publicName(w.address) ?? '', claiming: ready.filter(op => op.kind === 'name' && op.from === w.address).at(-1)?.name ?? null, address: w.address, outside: !!w.outside, iconComing: ready.some(op => op.kind === 'icon' && op.from === w.address), face: this.world.faces?.get(w.address) ?? null, faceGone: this.world.faces?.has(w.address) && this.faces.has(this.world.faces.get(w.address), this.walletsOf(w.address)) === false || undefined, faceComing: ready.some(op => op.kind === 'face' && op.from === w.address), linking: ready.filter(op => (op.kind === 'link' || op.kind === 'unlink') && op.from === w.address).map(op => (op.kind === 'link' ? { node: { address: op.to, name: name(op.to) } } : { off: true })).at(-1) ?? null, icon: iconOf(plan, w.address, this.hasOre(w.address)), icons: [...(this.hasOre(w.address) ? [ORE_ICON] : []), ...iconsOf(plan, w.address)], hats: farmCard(chain, w.address)?.hats ?? [], hatComing: ready.filter(op => op.kind === 'wear' && op.from === w.address).at(-1)?.hat ?? null, link: this.linkOf(w.address), benched: chain.benched(w.address), presence: chain.locked.has(w.address) ? this.presence(w.address) : null, paused: this.paused[w.address] ? { ...this.paused[w.address], until: (this.paused[w.address].since ?? this.top()) + QUIET + 5 } : null, autolock: w.outside ? null : { on: !!this.auto[w.address]?.on, at: formatAmount(BigInt(this.auto[w.address]?.at ?? UNIT)), earned: formatAmount(BigInt(this.auto[w.address]?.earned ?? 0)), sent: !!this.auto[w.address]?.sent }, waiting: formatAmount(chain.waitingSum(w.address)), expires: chain.waitingFor(w.address).length ? chain.expiry(chain.waitingFor(w.address)[0][0]) - chain.height : null, balance: formatAmount(chain.balance(w.address)), ...purse(w.address), after: formatAmount(plan.balance(w.address)),
         lockPending: plan.locked.get(w.address) !== chain.locked.get(w.address),
         locked: formatAmount(plan.locked.get(w.address) ?? 0n),
         unlocking: formatAmount(plan.unlocking.filter(u => u[0] === w.address).reduce((n, u) => n + u[1], 0n)),
@@ -3121,13 +3221,14 @@ export class FronkNode {
     for (const n of ['ore-black', 'ore-white']) files.set(`/${n}.svg`, ['image/svg+xml', fs.readFileSync(path.join(HERE, 'icons', `${n}.svg`))]);
     for (const [name, ground] of [['app', '#0e0e0e'], ['light', '#ffffff']]) files.set(`/${name}.webmanifest`, ['application/manifest+json', JSON.stringify({ id: '/', name: 'FronkChain', short_name: 'FronkChain', description: 'Your FronkChain node and wallet on this device', start_url: '/', scope: '/', display: 'standalone', background_color: ground, theme_color: ground,
       icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] })]);
+    files.set('/away.js', ['text/javascript', away(this.starts)]); // what the browser shows while the node is off
     let server;
     const answer = async (req, res) => {
       const reply = (code, body, type = 'application/json') => {
         const text = type === 'application/json' ? json(body) : body;
         res.writeHead(code, {
           'content-type': type.startsWith('image/') ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-opener-policy': 'same-origin-allow-popups', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()',
-          'content-security-policy': `default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; connect-src 'self'${/Android/.test(req.headers['user-agent'] ?? '') ? ' ws://localhost:*' : ''}; img-src 'self' data:; manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+          'content-security-policy': `default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; connect-src 'self'${/Android/.test(req.headers['user-agent'] ?? '') ? ' ws://localhost:*' : ''}; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
         });
         res.end(text);
       };
@@ -3162,18 +3263,20 @@ export class FronkNode {
           if (pathname === '/api/mining') return reply(200, await this.miningView(searchParams.get('address') ?? ''));
           if (pathname === '/api/parties') return reply(200, await this.partiesView(searchParams.get('address') ?? ''));
           if (pathname === '/api/orechat') return reply(200, this.genesis.oreNetwork === 'demo' ? { off: true } : await this.oreChat.view(searchParams.get('address') ?? '', searchParams.get('seen')));
-          if (['/api/orepic', '/api/partypic', '/api/hatpic', '/api/orestick'].includes(pathname)) { const p = await this.pictureFor(pathname, searchParams.get('of') ?? ''); return p ? reply(200, p.b, p.type) : reply(404, { error: 'No picture' }); }
+          if (['/api/orepic', '/api/partypic', '/api/hatpic', '/api/face', '/api/orestick'].includes(pathname)) { const p = await this.pictureFor(pathname, searchParams.get('of') ?? ''); return p ? reply(200, p.b, p.type) : reply(404, { error: 'No picture' }); }
+          if (pathname === '/api/myhats') return reply(200, await this.hatsFor(searchParams.get('wallet') ?? ''));
           if (pathname === '/api/party') return reply(200, { party: await this.parties.detail(searchParams.get('id') ?? '') });
           if (pathname === '/api/servers') return reply(200, this.servers());
           if (pathname === '/api/orenames') return reply(200, this.oreNames?.list() ?? { on: false, stamp: 0, names: {}, never: true });
           if (pathname === '/api/fronk') return reply(200, this.glance(() => this.fronk(searchParams.get('wallet'))));
-          if (pathname === '/api/ranch') return reply(200, this.glance(() => ranchView(this, searchParams.get('wallet'))));
+          if (pathname === '/api/ranch') return reply(200, { ...this.glance(() => ranchView(this, searchParams.get('wallet'))), cup: cupCard(this, searchParams.get('wallet')) });
           if (pathname === '/api/fronkling') return reply(200, fronklingView(this, searchParams.get('id'), searchParams.get('wallet')));
+          if (pathname === '/api/cuptv') return reply(200, cupView(this, searchParams.get('wallet')));
           if (pathname === '/api/race') return reply(200, raceView(this, searchParams.get('no'), searchParams.get('little') === '1'));
           if (pathname === '/api/bouts') return reply(200, boutView(this, searchParams.get('no')));
           if (pathname === '/api/farm') return reply(200, this.glance(() => farmView(this, searchParams.get('wallet'))));
           if (pathname === '/api/market') return reply(200, this.glance(() => marketView(this, searchParams.get('wallet'))));
-          if (pathname === '/api/battle') return reply(200, this.battle(searchParams.get('wallet')));
+          if (pathname === '/api/battle') return reply(200, { ...this.battle(searchParams.get('wallet')), cup: cupCard(this, searchParams.get('wallet')) });
           if (pathname === '/api/fishing') return reply(200, this.glance(() => this.fishing(searchParams.get('wallet'))));
           if (pathname === '/api/news') return reply(200, this.newspaper(Number(searchParams.get('edition')) || null));
           if (pathname === '/api/notices') return reply(200, this.notices(isAddress(searchParams.get('outside')) ? searchParams.get('outside') : null, quieted, isAddress(searchParams.get('wallet')) ? searchParams.get('wallet') : undefined));
@@ -3213,6 +3316,7 @@ export class FronkNode {
         else if (pathname === '/api/orechat/react') return reply(200, await this.oreChat.react(input));
         else if (pathname === '/api/orechat/typing') return reply(200, await this.oreChat.type(input));
         else if (pathname === '/api/orechat/older') return reply(200, await this.oreChat.older());
+        else if (pathname === '/api/faces') return reply(200, this.parties.turnFaces(input.on === true));
         else if (pathname === '/api/parties') return reply(200, this.parties.turn(input.on === true));
         else if (pathname === '/api/servers') return reply(200, await this.setServer(input));
         else if (pathname === '/api/history') return reply(200, await this.setPast(input));

@@ -18,7 +18,7 @@ const MAX_LOCALS = 500, MAX_FUNCS = 3000, MAX_TABLE = 3000;
 /** The app did something that isn't allowed, or gave up. Everything it did in this run is undone. */
 export class Trap extends Error {}
 const trap = why => { throw new Trap(why); };
-const bad = why => { throw new Error(`This isn’t an app FronkChain can run: ${why}`); };
+const bad = why => { throw Object.assign(new Error(`This isn’t an app FronkChain can run: ${why}`), { misshapen: true }); };
 
 const I32 = 0x7f, I64 = 0x7e;
 // Our own names for a few instructions, next to WebAssembly's numbers.

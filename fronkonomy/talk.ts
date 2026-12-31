@@ -86,3 +86,5 @@ function earned(who: StaticArray<u8>, i: i32, id: i32): bool {
   if (i >= 3 && i <= 6) return (angler(who).seen >> (i == 3 ? 31 : i == 4 ? 32 : i == 5 ? 34 : 33) & 1) != 0; if (i == 7) return knockouts(who) >= 100; if (i == 11) return signed(who) >= 100; if (i == 12) return farming(who) >= 99; if (i >= 13 && i <= 16) return (p.myths >> (i - 13) & 1) != 0 || bodyOf(id, who) == i - 8; return false;
 }
 export function icon(x: StaticArray<u8>): void { free(); const who = caller(), i = byte(x, 1); if (!earned(who, i, x.length == 6 ? int(x, 2) : 0)) fail("you don't have that one"); const p = person(who); p.icon = i + 1; keepPerson(who); }
+/** The Hard Hat from ORE Party that somebody shows as their picture: its number, or nothing for none. Who has which one is on Solana, where an app can't look, so everybody's node checks that before it shows it. */
+export function face(x: StaticArray<u8>): void { free(); const who = caller(), n = x.length > 1 ? int(x, 1) : 0; if (x.length != 1 && (x.length != 5 || n < 1 || n > 999999)) fail("there is no such Hard Hat"); const p = person(who); p.face = n; keepPerson(who); }

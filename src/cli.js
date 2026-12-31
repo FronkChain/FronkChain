@@ -11,6 +11,7 @@ import { Ledger } from './ledger.js';
 import { openGateway } from './gateway.js';
 import { FronkNode, Store } from './node.js';
 import { OreReader } from './ore.js';
+import { oneWord, onPhone } from './phone.js';
 import { AGAIN } from './updater.js';
 import { isCommand, keyFrom, once, plain, Shell } from './terminal.js';
 
@@ -47,10 +48,12 @@ async function run(node) {
   if (password) node.openWallets(password);
   if (Number(process.versions.node.split('.')[0]) < 22) console.log(`Your Node.js (${process.versions.node}) no longer gets security fixes. Install the LTS version from https://nodejs.org when you can.`);
   if (process.send) { process.on('disconnect', () => process.exit(1)); node.canUpgrade(root, async () => { shell?.rl?.close(); await Promise.race([node.stop(), new Promise(r => setTimeout(r, 15_000))]); process.exit(AGAIN); }); }
+  const word = node.genesis.oreNetwork !== 'demo' && oneWord(root); node.starts = onPhone() ? (word ? 'fronk' : 'phone') : process.platform;
   await node.serve(port);
   console.log(`FronkChain is running. Open ${node.link}  (Ctrl+C to stop)`);
   if (node.genesis.oreNetwork !== 'demo') console.log(`If the page asks for a code: ${node.code}`);
   keyFrom(() => node.key);
+  if (word) console.log('Has your phone restarted? Open Termux and type  fronk  to start it again.');
   if (node.sealed) console.log('Your wallets are protected. Type your password on that page to start taking part.');
   process.send?.({ up: true }); // so that fronk.js knows this version works
   if (args.includes('--open') && process.env.FRONK_AGAIN !== '1') {

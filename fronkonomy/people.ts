@@ -1,6 +1,6 @@
 // The little things about somebody that belong to no game in particular, the lists of the best, and drawing lots.
 import { drop, fail, i32At, i64At, keep, name, part, put, put32, put64, read } from "../builders/lib/fronk";
-@unmanaged export class Person { bought: i64; posts: i32; pixels: i32; icon: i32; worn: i32; socks: i32; hard: i32; selling: i32; artist: i32; myths: i32; spare: i32; }
+@unmanaged export class Person { bought: i64; posts: i32; pixels: i32; icon: i32; worn: i32; socks: i32; hard: i32; selling: i32; artist: i32; myths: i32; face: i32; }
 const SIZE = 48;
 let page: StaticArray<u8> = new StaticArray<u8>(SIZE);
 export function person(who: StaticArray<u8>): Person { page = read(name(119, who), SIZE); return changetype<Person>(changetype<usize>(page)); }
@@ -13,18 +13,18 @@ export function int(x: StaticArray<u8>, at: i32): i32 { if (at + 4 > x.length) f
 export function byte(x: StaticArray<u8>, at: i32): i32 { if (at >= x.length) fail("something is missing"); return i32(x[at]); }
 
 // ---------------------------------------------------------------- the best ten of something: how many, and 40 bytes each
-export const TOP = 10;
+export const TOP = 10, MOST = 16;                                  // (the Ranch's list has a few more, for when somebody of the first ten can't come to the championship)
 // What one run looks at again and again is only read once and written once, at the end (saveLists).
 const lists = new StaticArray<StaticArray<u8> | null>(4), tops = new StaticArray<StaticArray<u8> | null>(4), risen = new StaticArray<bool>(4);
-function place(list: StaticArray<u8>): i32 { let i = 0; while (lists[i] && lists[i] != list) i++; if (!lists[i]) { lists[i] = list; tops[i] = read(list, 4 + TOP * 40); risen[i] = false; } return i; }
+function place(list: StaticArray<u8>): i32 { let i = 0; while (lists[i] && lists[i] != list) i++; if (!lists[i]) { lists[i] = list; tops[i] = read(list, 4 + MOST * 40); risen[i] = false; } return i; }
 export function best(list: StaticArray<u8>): StaticArray<u8> { return tops[place(list)]!; }
 /** Start that list again. */
-export function clearBest(list: StaticArray<u8>): void { const i = place(list); tops[i] = new StaticArray<u8>(4 + TOP * 40); risen[i] = false; drop(list); }
+export function clearBest(list: StaticArray<u8>): void { const i = place(list); tops[i] = new StaticArray<u8>(4 + MOST * 40); risen[i] = false; drop(list); }
 /** Numbers only ever go up. Whoever got there first stays ahead. */
-export function climb(list: StaticArray<u8>, who: StaticArray<u8>, n: i64): void {
+export function climb(list: StaticArray<u8>, who: StaticArray<u8>, n: i64, room: i32 = TOP): void {
   const w = place(list), l = tops[w]!; let m = i32At(l, 0), i = 0;
   while (i < m && !sameAt(l, 4 + i * 40, who)) i++;
-  if (i == m) { if (m < TOP) { m++; put32(l, 0, m); } else { i = TOP - 1; if (n <= i64At(l, 36 + i * 40)) return; } }
+  if (i == m) { if (m < room) { m++; put32(l, 0, m); } else { i = room - 1; if (n <= i64At(l, 36 + i * 40)) return; } }
   for (; i > 0 && n > i64At(l, 36 + (i - 1) * 40); i--) memory.copy(changetype<usize>(l) + 4 + i * 40, changetype<usize>(l) + 4 + (i - 1) * 40, 40);
   put(l, 4 + i * 40, who); put64(l, 36 + i * 40, n); risen[w] = true;
 }
@@ -57,7 +57,7 @@ function saveLots(): void {
   for (let y = 0; y < 4; y++) if (sums[y]) { keep(at(LETTERS[y / 2], 2, y % 2), sums[y]!); sums[y] = null; }
   least = HAND * 2; most = -1;
 }
-export function saveLists(): void { saveLots(); for (let i = 0; i < 4 && lists[i]; i++) if (risen[i]) { keep(lists[i]!, tops[i]!); risen[i] = false; } }
+export function saveLists(): void { saveLots(); for (let i = 0; i < 4 && lists[i]; i++) if (risen[i]) { keep(lists[i]!, part(tops[i]!, 0, 4 + max(TOP, i32At(tops[i]!, 0)) * 40)); risen[i] = false; } }
 export function lotsIn(letter: u8, people: i32): i64 { saveLots(); let n: i64 = 0; const pages = (people + PAGE - 1) / PAGE; for (let q = 0; q * SHEET < pages; q++) { const s = read(at(letter, 2, q), SHEET * 8); for (let j = 0; j < SHEET && q * SHEET + j < pages; j++) n += i64At(s, j * 8); } return n; }
 /** Who holds a ticket: 32 bytes of address and 8 of points. */
 export function holder(letter: u8, ticket: i64): StaticArray<u8> {

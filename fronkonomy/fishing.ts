@@ -187,7 +187,7 @@ export function dayOver(season: bool): void {
 }
 /** The day has turned: a new one, and maybe a new season. */
 export function turn(season: bool): void { const d = day(); d.days++; if (season) { d.season++; d.days = 0; } newDay(); }
-export const lastDay = (): bool => day().days + 1 >= SEASON_DAYS;
+export function lastDay(): bool { return day().days + 1 >= SEASON_DAYS; }
 export function begin(): void { const d = day(); if (d.no == 0) { d.season = 1; newDay(); } d.era = 1; }
 
 /** One line comes out of the water. `q`: who, the place, the square, if it's wide, and what's on the hook. Whoever it is was looked up last. */

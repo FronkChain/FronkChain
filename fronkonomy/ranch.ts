@@ -1,11 +1,11 @@
 // The Ranch. Fronklings hatch out of eggs, eat fish and crops, train, race and fight, and after thirty days they go, and may leave an egg.
 // src/ranch.js has the same rules in plain form, and test/ranch.test.js holds the two next to each other.
-import { caller, drop, fail, FRONK, height, i32At, i64At, keep, lode, more, name, named, number, part, put, put32, read, square } from "../builders/lib/fronk";
+import { caller, drop, fail, FRONK, height, i32At, i64At, keep, lode, more, name, named, number, part, put, put32, put64, read, square, time } from "../builders/lib/fronk";
 import { costs, fill, free, payFrom, pot } from "./bank";
 import { add, farming, GOLDEN_AT, has, keepStore, KIND_AT, pantry, SEED_AT, store as openStore } from "./farm";
-import { day, fish, PODIUM, take } from "./fishing";
+import { day, fish, lastDay, PODIUM, take } from "./fishing";
 import { luck } from "./luck";
-import { best, byte, clearBest, climb, int, keepPerson, person, same } from "./people";
+import { best, byte, clearBest, climb, int, keepPerson, MOST, person, same, sameAt } from "./people";
 import { s32, s64, s8, say, sWho } from "./say";
 import { CROP } from "./tables";
 import { addCharm, CHARM_ADDS, good, MINE, MOON, PLACES as SPOTS, rested } from "./trip";
@@ -34,7 +34,7 @@ const PRIZE = 5, CUP = 6;                                           // pots: wha
   races: i32; wins: i32; fights: i32; victories: i32; points: i32; fades: i32; born: i32; seen: i32; pet: i32; gone: i32; letters: i32; egg: i32;
   sick: i32; sickAt: i32; tried: i32; nap: i32; warm: i32; hungry: i32; sad: i32;
 }
-const OWNER = 63 * 4, CALLED = OWNER + 32, LITTLE = CALLED + 20, CHARM = LITTLE + 4, SIZE = CHARM + 4; // LITTLE: a bit for each day it had a little race on, and four higher up if it won that. Above those, 12 bits for each season's cup: the place, and which season
+const OWNER = 63 * 4, CALLED = OWNER + 32, LITTLE = CALLED + 20, CHARM = LITTLE + 4, PLAN = CHARM + 4, SIZE = PLAN + 4; // LITTLE: a bit for each day it had a little race on, and four higher up if it won that. Above those, 12 bits for each season's cup: the place, and which season. PLAN: 1 more than the last one it fought with
 const z = (p: StaticArray<u8>): Z => changetype<Z>(changetype<usize>(p));
 const grade = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 36 + i * 4), stat = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 60 + i * 4), trait = (p: StaticArray<u8>, i: i32): i32 => i32At(p, 84 + i * 4);
 const setGrade = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 36 + i * 4, v), setStat = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 60 + i * 4, v), setTrait = (p: StaticArray<u8>, i: i32, v: i32): void => put32(p, 84 + i * 4, v);
@@ -77,7 +77,7 @@ function living(id: i32): StaticArray<u8> { const p = yours(id); if (now() >= en
 
 // ---------------------------------------------------------------- what somebody has: the season and their points, three fronklings, and eggs (a number, and which one left it)
 let nest: StaticArray<u8> = new StaticArray<u8>(24);
-export function openNest(who: StaticArray<u8>): void { nest = read(name(78, who), 24 + 8 * 40); if (i32At(nest, 0) != day().season) { put32(nest, 0, day().season); put32(nest, 4, 0); } }
+export function openNest(who: StaticArray<u8>): void { nest = read(name(78, who), 24 + 8 * 40); const s = season_(); if (i32At(nest, 0) != s) { put32(nest, 0, s); put32(nest, 4, 0); } }
 export const eggs = (): i32 => i32At(nest, 20);
 export function keepNest(who: StaticArray<u8>): void { keep(name(78, who), part(nest, 0, 24 + 8 * eggs())); }
 export function addEgg(no: i32, parent: i32): void { const n = eggs(); if (n >= 40) fail("the nest is full"); put32(nest, 24 + n * 8, no); put32(nest, 28 + n * 8, parent); put32(nest, 20, n + 1); }
@@ -90,9 +90,11 @@ const NEST_ROOM = NEST;
 export const nestFull = (): bool => eggs() >= NEST_ROOM;
 
 // ---------------------------------------------------------------- the ranch's own book
-@unmanaged class Ranch { born: i32; eggs: i32; from: i32; queue: i32; race: i32; raceAt: i32; runners: i32; heat: i32; course: i32; bout: i32; boutAt: i32; fighters: i32; pair: i32; none: i32; }
-const BOOK = name(82), BOOK_SIZE = 56; let book: StaticArray<u8> | null = null;
+@unmanaged class Ranch { born: i32; eggs: i32; from: i32; queue: i32; race: i32; raceAt: i32; runners: i32; heat: i32; course: i32; bout: i32; boutAt: i32; fighters: i32; pair: i32; none: i32; ahead: i32; }
+const BOOK = name(82), BOOK_SIZE = 60; let book: StaticArray<u8> | null = null;
 function ranch(): Ranch { if (!book) book = read(BOOK, BOOK_SIZE); return changetype<Ranch>(changetype<usize>(book!)); }
+/** The season that points count for: two hours before one ends its ranking is closed, and they count for the next. */
+function season_(): i32 { return day().season + ranch().ahead; }
 export function saveRanch(): void { if (book) keep(BOOK, book!); }
 export const newEgg = (): i32 => ++ranch().eggs;
 function later(o: StaticArray<u8>): void { const r = ranch(); keep(number(81, r.from + r.queue), o); r.queue++; }
@@ -191,14 +193,14 @@ export function race(x: StaticArray<u8>): void { const r = ranch(), p = living(i
 /** Six moves, chosen before anybody knows who it's going to be: 0 strike, 1 trick, 2 block. */
 export function fight(x: StaticArray<u8>): void {
   const r = ranch(), p = living(int(x, 1)); if (r.pair) fail("they are fighting already"); if (x.length != 5 + TURNS) fail("a plan takes six moves"); let plan = 0; for (let i = TURNS - 1; i >= 0; i--) { if (x[5 + i] > 2) fail("there's no such move"); plan = plan * 3 + x[5 + i]; }
-  const l = enter(75, r.bout, r.fighters, 12, p); put32(l, r.fighters * 12 + 8, plan); keep(number(75, r.bout), l); r.fighters++; save(p);
+  const l = enter(75, r.bout, r.fighters, 12, p); put32(l, r.fighters * 12 + 8, plan); keep(number(75, r.bout), l); r.fighters++; put32(p, PLAN, plan + 1); save(p);
 }
 /** The strongest first. Whoever entered sooner goes first if they're even. */
 function sort(l: StaticArray<u8>, n: i32, size: i32): void {
   const one = new StaticArray<u8>(size), a = changetype<usize>(l), t = changetype<usize>(one);
   for (let i = 1; i < n; i++) { memory.copy(t, a + i * size, size); const v = i32At(one, 4); let j = i; for (; j > 0 && i32At(l, (j - 1) * size + 4) < v; j--) memory.copy(a + j * size, a + (j - 1) * size, size); memory.copy(a + j * size, t, size); }
 }
-function point(p: StaticArray<u8>, n: i32): void { const who = part(p, OWNER, 32); z(p).points += n; openNest(who); put32(nest, 4, i32At(nest, 4) + n); keepNest(who); if (n) climb(SEASON, who, i32At(nest, 4)); }
+function point(p: StaticArray<u8>, n: i32): void { const who = part(p, OWNER, 32); z(p).points += n; openNest(who); put32(nest, 4, i32At(nest, 4) + n); keepNest(who); if (n) climb(SEASON, who, i32At(nest, 4), MOST); }
 const SEASON = name(67);                                            // "C": the season's best ranches
 function looks(b: StaticArray<u8>, at: i32, p: StaticArray<u8>): void { const a = z(p); b[at] = a.id > 0 ? 0 : u8(1 + a.body * 5 + a.kind); put32(b, at + 1, a.id > 0 ? a.id : a.seed); }
 function put16(b: StaticArray<u8>, at: i32, v: i32): void { store<u16>(changetype<usize>(b) + at, u16(v)); }
@@ -282,20 +284,21 @@ function done(p: StaticArray<u8>, won: bool, no: i32, foe: i32, prize: i64): voi
 }
 function turned(plan: i32, by: i32): i32 { let first = 1; for (let i = 0; i < by; i++) first *= 3; return plan / first + plan % first * (729 / first); }
 /** Strike beats trick, trick beats block, block beats strike. Whoever has more of their health left at the end wins. */
-function bout(a: StaticArray<u8>, b: StaticArray<u8>, planA: i32, planB: i32, o: StaticArray<u8>): i32 {
+function bout(a: StaticArray<u8>, b: StaticArray<u8>, planA: i32, planB: i32, o: StaticArray<u8>, windy: bool = false): i32 {
   const Q = StaticArray.fromArray([a, b]), H = StaticArray.fromArray([health(a), health(b)]), hp = StaticArray.fromArray([H[0], H[1]]), m = new StaticArray<i32>(2), hit = new StaticArray<i32>(2);
   const wits = StaticArray.fromArray([form(a, 5), form(b, 5)]), wise = wits[0] >= wits[1] ? 0 : 1, sees = min(24, 4 + (wits[wise] - wits[1 - wise]) / 22);
   about(z(a).id); looks(o, 0, a); looks(o, 5, b); put16(o, 10, H[0]); put16(o, 12, H[1]); let t = 0;
   // Everybody can read a plan, so ORE picks the move it begins with. After the last one it goes on with the first.
   planA = turned(planA, roll(96, TURNS)); planB = turned(planB, roll(97, TURNS));
   for (; t < TURNS && hp[0] > 0 && hp[1] > 0; t++, planA /= 3, planB /= 3) {
-    m[0] = planA % 3; m[1] = planB % 3; let seen = 0; if (roll(100 + t * 8, 100) < sees) { m[wise] = (m[1 - wise] + 2) % 3; seen = wise + 1; }
+    m[0] = planA % 3; m[1] = planB % 3; let seen = 0, blown = 0; if (roll(100 + t * 8, 100) < sees) { m[wise] = (m[1 - wise] + 2) % 3; seen = wise + 1; }
     for (let i = 0; i < 2; i++) {
       const p = Q[i], e = Q[1 - i], beats = (m[1 - i] - m[i] + 3) % 3 == 1, use = form(p, m[i] == 0 ? 3 : m[i] == 1 ? 5 : 4);
       let d = (24 + use / (m[i] == 2 ? 9 : 8)) * (beats ? 140 : m[0] == m[1] ? 85 : 52) / 100; d = d * (88 + roll(101 + t * 8 + i, 25)) / 100; if ((z(e).kind - z(p).kind + 5) % 5 == 1) d = d * 108 / 100; if (z(p).temper == 1) d = d * 106 / 100;
-      if (roll(103 + t * 8 + i, 100) < clamp(8 + (form(e, 0) - form(p, 0)) / 18, 2, 32)) d = 0; hit[1 - i] = d;
+      if (roll(103 + t * 8 + i, 100) < clamp(8 + (form(e, 0) - form(p, 0)) / 18, 2, 32)) d = 0;
+      if (windy && roll(700 + t * 2 + i, 100) < max(3, 30 - form(p, 5) / 14)) { d = 0; blown |= 1 << i; } hit[1 - i] = d;
     }
-    hp[0] = max(0, hp[0] - hit[0]); hp[1] = max(0, hp[1] - hit[1]); o[16 + t * 5] = u8(m[0] | m[1] << 2 | seen << 4); put16(o, 17 + t * 5, hit[0]); put16(o, 19 + t * 5, hit[1]);
+    hp[0] = max(0, hp[0] - hit[0]); hp[1] = max(0, hp[1] - hit[1]); o[16 + t * 5] = u8(m[0] | m[1] << 2 | seen << 4 | blown << 6); put16(o, 17 + t * 5, hit[0]); put16(o, 19 + t * 5, hit[1]);
   }
   const x = hp[0] * 1000 / H[0], y = hp[1] * 1000 / H[1], won = x > y ? 0 : y > x ? 1 : roll(99, 2); o[14] = u8(won); o[15] = u8(t); return won;
 }
@@ -332,17 +335,91 @@ function trained(o: StaticArray<u8>): void {
 export function bodyOf(id: i32, who: StaticArray<u8>): i32 { if (id <= 0) return -1; const p = load_(id); return z(p).id == id && same(part(p, OWNER, 32), who) ? z(p).body : -1; }
 export function morning(): void {
   const r = ranch(); if (!r.race) { r.race = r.bout = 1; r.raceAt = height() + EVERY; r.boutAt = height() + EVERY / 2; }
+  if (lastDay() && time() >= day().ends - CLOSES) championship(r);
   let n = 0; for (; n < r.queue && more(1500000); n++) { const key = number(81, r.from + n), o = read(key, 56); drop(key); if (o[0] == 1) comeOut(o); else if (o[0] == 3) runLittle(o); else trained(o); } r.from += n; r.queue -= n; if (!r.queue) r.from = 0;
   if (height() >= r.raceAt) { if (r.runners) runRace(r); else { r.race++; r.raceAt = height() + EVERY; } }
   if (height() >= r.boutAt) { if (r.fighters) runFights(r); else r.boutAt = height() + EVERY; }
 }
 /** Sometimes there's an egg on the hook. */
 export function found(who: StaticArray<u8>): void { openNest(who); if (nestFull()) return; addEgg(newEgg(), 0); keepNest(who); say(60); sWho(who); }
+
+// ---------------------------------------------------------------- the championship: on a season's last day the ten best ranches each send one up the mountain
+// Up (a race), the windy top (everybody against everybody), down (a race), and the arena (everybody against everybody). Points for each, and the most points win.
+// Nothing about it is said anywhere until the day is over, so that nobody reads in the news what others are still watching.
+const CLOSES = 7200, STARTS = 3600, SECTIONS = 10, MOSTIN = 10;       // seconds before the day ends: the ranking closes, and off they go
+const WORTH: StaticArray<i32> = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1], SHARES: StaticArray<i64> = [15, 10, 5];
+const UP: StaticArray<i32> = [2, 2, 2, 0, 0, 0, 1, 1, 1, 2], DOWN: StaticArray<i32> = [3, 3, 3, 3, 3, 1, 1, 1, 0, 0]; // three climbs, runs and swims in any order and then a last climb. A flight first, and then the rest in any order
+@unmanaged class Cup { season: i32; state: i32; step: i32; from: i32; pot: i64; n: i32; listed: i32; up: i32; down: i32; }
+const HEAD = 40, LISTED = HEAD + MOST * 40, ONE_IN = 32, CUP_SIZE = LISTED + MOSTIN * ONE_IN; // the ranking when it closed, and then for each that's in it: its number, and what it did in the four stages (time; wins and health; time; wins and health), its points, stages won and place
+const CUPBOOK = name(60), CLOSED = 1, RUNS_ = 2, OVER = 3, NONE_ = 4; let cupbook: StaticArray<u8> | null = null;
+function cupNote(): StaticArray<u8> { if (!cupbook) cupbook = read(CUPBOOK, CUP_SIZE); return cupbook!; }
+const cup = (): Cup => changetype<Cup>(changetype<usize>(cupNote())), ofCup = (i: i32, k: i32): i32 => i32At(cupNote(), LISTED + i * ONE_IN + k * 4), setCup = (i: i32, k: i32, v: i32): void => put32(cupNote(), LISTED + i * ONE_IN + k * 4, v);
+/** Whether a day still has to wait for it. */
+export function cupOn(): bool { return lastDay() && cup().season == day().season && (cup().state == CLOSED || cup().state == RUNS_); }
+const wishOf = (who: StaticArray<u8>): StaticArray<u8> => name(64, who);
+/** Whom somebody sends, and with which plan. Until it starts, and only for those who are in it as things stand. */
+export function champion(x: StaticArray<u8>): void {
+  free(); if (x.length != 5 + TURNS) fail("a plan takes six moves"); const who = caller(), c = cup(), here = c.season == day().season; if (here && c.state > CLOSED) fail("they are on their way already");
+  const l = here ? part(cupNote(), HEAD, MOST * 40) : part(best(SEASON), 4, MOST * 40), m = here ? c.listed : i32At(best(SEASON), 0); let i = 0; while (i < m && !sameAt(l, i * 40, who)) i++; if (i == m) fail("only the best ranches of the season are in it");
+  const p = living(int(x, 1)); if ((now() - z(p).born) / DAY < YOUNG) fail("it's too young for that"); let plan = 0; for (let j = TURNS - 1; j >= 0; j--) { if (x[5 + j] > 2) fail("there's no such move"); plan = plan * 3 + x[5 + j]; }
+  const w = new StaticArray<u8>(12); put32(w, 0, day().season); put32(w, 4, z(p).id); put32(w, 8, plan + 1); keep(wishOf(who), w);
+}
+/** Who goes for a ranch: the one they picked, or else their most successful one. Null if nobody there can. */
+function sends(who: StaticArray<u8>): StaticArray<u8> | null {
+  const n = read(name(78, who), 24), w = read(wishOf(who), 12), wish = i32At(w, 0) == day().season ? i32At(w, 4) : 0; let top: StaticArray<u8> | null = null, most = -1;
+  for (let j = 0; j < HERD; j++) { const id = i32At(n, 8 + j * 4); if (!id) continue; const p = load_(id), a = z(p); if (a.id != id || a.gone || now() >= ends(p) || (now() - a.born) / DAY < YOUNG) continue; const good_ = id == wish ? 2147483647 : a.points; if (good_ > most) { most = good_; top = p; } }
+  if (!top) return null; const p = top, a = z(p); pass(p, now()); save(p); a.energy = a.mood = 1000; a.sick = a.nap = 0; if (a.id == wish) put32(p, PLAN, i32At(w, 8)); if (!i32At(p, PLAN)) put32(p, PLAN, 589); return p; // (that's strike, trick, block, and again)
+}
+const piece_ = (i: i32): StaticArray<u8> => number(62, i), racer = (i: i32): StaticArray<u8> => read(piece_(64 + i), SIZE);
+/** Everything about the last one goes when the next one begins. */
+function sweep_(): void { for (let i = 0; i < 28 + MOSTIN; i++) drop(piece_(i < 28 ? i : 36 + i)); }
+function mixed(all: StaticArray<i32>, from: i32, till: i32, salt: i32): i32 { const l = all.slice<StaticArray<i32>>(); for (let i = till; i > from; i--) { const j = from + roll(salt + i, i - from + 1), v = l[i]; l[i] = l[j]; l[j] = v; } let s = 0; for (let i = SECTIONS - 1; i >= 0; i--) s = s * 4 + l[i]; return s; }
+function championship(r: Ranch): void {
+  const c = cup(), s = day().season;
+  if (c.season != s) {                                              // the ranking closes, and from here on points count for the next season
+    sweep_(); cupbook = new StaticArray<u8>(CUP_SIZE); const b = cupNote(), d = cup(), l = best(SEASON); d.season = s; d.state = CLOSED; d.pot = pot(CUP); d.listed = i32At(l, 0); put(b, HEAD, part(l, 4, MOST * 40));
+    about(0); d.up = mixed(UP, 0, 8, 800); d.down = mixed(DOWN, 1, 9, 820); clearBest(SEASON); r.ahead = 1; keep(CUPBOOK, b); return;
+  }
+  if (c.state == CLOSED && time() >= day().ends - STARTS) {
+    for (let i = 0; i < c.listed && c.n < MOSTIN; i++) { const p = sends(part(cupNote(), HEAD + i * 40, 32)); if (!p) continue; keep(piece_(64 + c.n), p); setCup(c.n, 0, z(p).id); c.n++; }
+    c.from = height(); c.state = c.n < LEAST ? NONE_ : RUNS_; if (c.state == NONE_) keep(CUPBOOK, cupNote());
+  }
+  if (c.state != RUNS_ || !more(1500000)) return;
+  // Five blocks for a race, two sections in each. One for every round in between: with nine others, nine
+  const n = c.n, rounds = (n - 1) | 1, st = c.step, stage = st < 5 ? 0 : st < 5 + rounds ? 1 : st < 10 + rounds ? 2 : 3, k = stage == 0 ? st : stage == 1 ? st - 5 : stage == 2 ? st - 5 - rounds : st - 10 - rounds, P = new StaticArray<StaticArray<u8>>(n); for (let i = 0; i < n; i++) P[i] = racer(i);
+  let out: StaticArray<u8>;
+  if (stage % 2 == 0) {
+    out = new StaticArray<u8>(4 + n * 4); const course = stage ? c.down : c.up;
+    for (let i = 0; i < n; i++) { const p = P[i], wits = form(p, 5); about(z(p).id); let sum = 0; for (let j = 0; j < 2; j++) { const at = k * 2 + j, t = stretch(p, course >> at * 2 & 3, (at < 6 ? 0 : 3) + j, wits, z(p).temper == 3 ? 12 : 18); put16(out, 4 + i * 4 + j * 2, t); sum += t & 32767; } setCup(i, stage + 1, ofCup(i, stage + 1) + sum); }
+  } else {
+    const m = rounds + 1, pairs = m / 2, w = stage + 1; out = new StaticArray<u8>(4); // everybody stays in a circle but the first, which turns by one each round. With an odd number, whoever meets nobody has a break
+    for (let i = 0; i < pairs; i++) {
+      const x = i ? 1 + (i - 1 + rounds - k % rounds) % rounds : 0, y = 1 + (m - 2 - i + rounds - k % rounds) % rounds, a = k & 1 ? y : x, b = k & 1 ? x : y; if (a >= n || b >= n) continue;
+      const o = new StaticArray<u8>(ONE_BOUT), won = bout(P[a], P[b], i32At(P[a], PLAN) - 1, i32At(P[b], PLAN) - 1, o, stage == 1); o[0] = u8(a); o[5] = u8(b); let ha = i32(load<u16>(changetype<usize>(o) + 10)), hb = i32(load<u16>(changetype<usize>(o) + 12)); const Ha = ha, Hb = hb;
+      for (let t = 0; t < i32(o[15]); t++) { ha = max(0, ha - i32(load<u16>(changetype<usize>(o) + 17 + t * 5))); hb = max(0, hb - i32(load<u16>(changetype<usize>(o) + 19 + t * 5))); }
+      setCup(a, w, ofCup(a, w) + (won ? 0 : 100000) + ha * 1000 / Ha); setCup(b, w, ofCup(b, w) + (won ? 100000 : 0) + hb * 1000 / Hb); const sum = new StaticArray<u8>(out.length + ONE_BOUT); put(sum, 0, out); put(sum, out.length, o); out = sum;
+    }
+  }
+  put32(out, 0, i32(time())); keep(piece_(st), out); c.step++;
+  if (c.step == 10 + rounds * 2) {
+    const last = new StaticArray<i32>(n);
+    for (let g = 0; g < 4; g++) for (let i = 0; i < n; i++) { let place = 0; const v = ofCup(i, g + 1); for (let j = 0; j < n; j++) { const u = ofCup(j, g + 1); if (j != i && (u == v ? j < i : g & 1 ? u > v : u < v)) place++; } setCup(i, 5, ofCup(i, 5) + WORTH[place]); if (!place) setCup(i, 6, ofCup(i, 6) + 1); if (g == 3) last[i] = place; }
+    for (let i = 0; i < n; i++) { let place = 1; for (let j = 0; j < n; j++) if (j != i) { const p = ofCup(j, 5) - ofCup(i, 5), q = ofCup(j, 6) - ofCup(i, 6); if (p > 0 || (!p && (q > 0 || (!q && last[j] < last[i])))) place++; } setCup(i, 7, place); }
+    c.state = OVER;
+  }
+  keep(CUPBOOK, cupNote());
+}
 export function ranchDayOver(season: bool): void {
-  if (!season) return; const l = best(SEASON), all = pot(CUP); for (let i = 0; i < min(i32At(l, 0), PODIUM.length); i++) { const who = part(l, 4 + i * 40, 32); say(66); sWho(who); s64(payFrom(CUP, who, all * PODIUM[i] / 100)); s8(i + 1); s64(i64At(l, 36 + i * 40)); s32(day().season); crown(who, i + 1); } clearBest(SEASON);
+  if (!season) return; const c = cup(), s = day().season, r = ranch(), b = cupNote(), over = c.season == s && c.state == OVER; if (c.season != s) return; // (it always closed two hours ago, or in this very block)
+  if (over) for (let i = 0; i < c.n; i++) { const place = ofCup(i, 7), p = racer(i), who = part(p, OWNER, 32), id = z(p).id, won = place <= 3 ? payFrom(CUP, who, c.pot * SHARES[place - 1] / 100) : 0; say(77); sWho(who); s32(id); s64(won); s8(place); s8(ofCup(i, 5)); s32(s); keepsCup(id, place); }
+  for (let i = 0; i < min(c.listed, PODIUM.length); i++) { const who = part(b, HEAD + i * 40, 32); say(66); sWho(who); s64(payFrom(CUP, who, c.pot * (over ? 70 : 100) * PODIUM[i] / 10000)); s8(i + 1); s64(i64At(b, HEAD + 32 + i * 40)); s32(s); if (!over) crown(who, i + 1); }
+  r.ahead = 0;
 }
 /** The one that brought in the most, of those still with somebody who won something, keeps a cup for good. Two at most: nobody lives through more. */
 function crown(who: StaticArray<u8>, place: i32): void {
   const n = read(name(78, who), 24); let top = 0, id = 0; for (let j = 0; j < HERD; j++) { const k = i32At(n, 8 + j * 4); if (!k) continue; const a = z(load_(k)); if (a.id && a.points > top) { top = a.points; id = k; } }
-  if (!id) return; const p = load_(id), had = i32At(p, LITTLE), to = had >> 8 & 15 ? 20 : 8; put32(p, LITTLE, had & ~(4095 << to) | (place | (day().season & 255) << 4) << to); save(p); say(72); sWho(who); s32(id); s8(place); s32(day().season);
+  if (id) { keepsCup(id, place); say(72); sWho(who); s32(id); s8(place); s32(day().season); }
+}
+function keepsCup(id: i32, place: i32): void {
+  const p = load_(id), had = i32At(p, LITTLE), to = had >> 8 & 15 ? 20 : 8; put32(p, LITTLE, had & ~(4095 << to) | (place | (day().season & 255) << 4) << to); save(p);
 }

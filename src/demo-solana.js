@@ -14,7 +14,16 @@ export class DemoSolana {
     Object.assign(this, { roundSecs, firstRound, seed, finality, voidRounds, start: now(), cache: new Map(), byAddress: new Map(), posts: [] });
     this.miners = Array.from({ length: 40 }, (_, i) => newKey(sha256(`${seed}:miner:${i}`).toString('hex')));
   }
-  get current() { return this.firstRound + 1 + Math.floor((now() - this.start) / this.roundSecs); }
+  get current() { return this.firstRound + 1 + Math.floor((this.oreNow - this.start) / this.roundSecs); }
+  /** ORE's own time: it stands still while its rounds are frozen. */
+  get oreNow() { return this.ice?.at ?? now(); }
+  /** ORE stops, for a test: 'over' (a round has ended and nobody draws a winner), 'idle' (no miner for the next one), 'solana' (the whole network stands still) or 'silent' (the server doesn't answer). */
+  freeze(how) {
+    // In the break at the end of a round, or right at its beginning
+    const t = now(), into = ((t - this.start) % this.roundSecs + this.roundSecs) % this.roundSecs; this.ice = { how, at: t - into + this.roundSecs * (how === 'idle' ? 0.02 : 0.8), slot: Math.floor(t * 10) };
+  }
+  /** And goes on, with the same round. */
+  thaw() { const at = this.current, lost = now() - this.ice.at; this.ice = null; this.start += lost; for (const [id, r] of this.cache) if (id >= at) { this.cache.delete(id); this.byAddress.delete(roundAddress(id)); } }
 
   round(id) {
     if (this.cache.has(id)) return this.cache.get(id);
@@ -52,7 +61,7 @@ export class DemoSolana {
   /** As on Solana, the transaction that ends a round is the first to mention the next one. */
   listed(r) {
     const before = this.cache.get(r.id - 1)?.ending;
-    return (before ? [before, ...r.txs] : r.txs).filter(t => t.time <= now());
+    return (before ? [before, ...r.txs] : r.txs).filter(t => t.time <= this.oreNow);
   }
 
   tx(parts, time) {
@@ -93,22 +102,22 @@ export class DemoSolana {
   }
 
   answer(method, [arg, opts = {}] = []) {
-    const final = now() - this.finality;
+    const final = now() - this.finality; if (this.ice?.how === 'silent' && !['sendTransaction'].includes(method) && !(method === 'getSignaturesForAddress' && !this.byAddress.has(arg))) throw new Error('Node is behind'); const slot = this.ice?.how === 'solana' ? this.ice.slot : Math.floor(now() * 10);
     switch (method) {
       case 'getAccountInfo': {
         const over = arg !== BOARD_ADDRESS && this.byAddress.get(arg);
         if (over) {
-          if (over.id >= this.current) return { context: { slot: Math.floor(now() * 10) }, value: null };
+          if (over.id >= this.current) return { context: { slot }, value: null };
           const b = Buffer.alloc(952), isVoid = this.voidRounds.includes(over.id);
           b.writeBigUInt64LE(109n, 0); b.writeBigUInt64LE(BigInt(over.id), 8); b.writeBigUInt64LE(10n ** 9n, 648);
           if (!isVoid) b.writeBigUInt64LE(sha256(`${this.seed}:rng:${over.id}`).readBigUInt64LE(0), 616);
-          return { context: { slot: Math.floor(now() * 10) }, value: { owner: ORE_PROGRAM, data: [b.toString('base64'), 'base64'] } };
+          return { context: { slot }, value: { owner: ORE_PROGRAM, data: [b.toString('base64'), 'base64'] } };
         }
         // Mining closes with a quarter of the round to go, like ORE's break between rounds.
         const end = Math.floor((this.start + (this.current - this.firstRound - 0.25) * this.roundSecs) * 10);
         return {
-          context: { slot: Math.floor(now() * 10) },
-          value: { owner: ORE_PROGRAM, data: [Buffer.concat([u64(105), u64(this.current), u64(0), u64(end), u64(0)]).toString('base64'), 'base64'] },
+          context: { slot },
+          value: { owner: ORE_PROGRAM, data: [Buffer.concat([u64(105), u64(this.current), u64(0), u64(this.ice?.how === 'idle' ? 2n ** 64n - 1n : end), u64(0)]).toString('base64'), 'base64'] },
         };
       }
       case 'getProgramAccounts': {
@@ -117,7 +126,7 @@ export class DemoSolana {
         const value = this.round(id).deployed.map(([address, sol]) => ({
           account: { data: [Buffer.concat([u64(103), b58decode(address), Buffer.alloc(24), ...sol.map(u64), Buffer.alloc(400), u64(id)]).toString('base64')] },
         }));
-        return { context: { slot: Math.floor(now() * 10) }, value: this.badSnapshots ? value.slice(1) : value };
+        return { context: { slot }, value: this.badSnapshots ? value.slice(1) : value };
       }
       case 'getSignaturesForAddress': {
         for (let i = this.firstRound; i <= this.current; i++) this.round(i);

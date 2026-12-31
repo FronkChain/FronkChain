@@ -42,8 +42,8 @@ const WHY = [null, 'From training while it was worn out.', 'From going without f
 const illCard = (z, chain) => { const [name, crops, spot] = R.ILLS[z.sick], c = crops.map(i => F.CROPS[i].name.toLowerCase()); return { what: z.sick, name, why: WHY[z.sick], until: when(chain, z.sickAt + R.ILL * R.DAY), crops, spot, water: WATER[spot], needs: c[0] === c[1] ? `two ${c[0]}${/o$/.test(c[0]) ? 'es' : 's'}` : c.map(x => `one ${x}`).join(', '), tried: [0, 1, 2, 3].filter(i => z.tried >> i & 1).map(i => F.CROPS[i].name) }; };
 
 /** What a page needs to draw it: fronk pictures come from these alone. */
-const looks = z => ({ body: z.body, kind: z.kind, seed: z.seed, shiny: !!z.shiny, fed: Object.fromEntries(R.TRAITS.map(([n], i) => [n, R.levelOf(z.traits[i])]).filter(x => x[1])) });
-const small = (z, now) => ({ id: z.id, name: R.nameOf(z), ...looks(z), stage: R.stageOf(z, z.gone || Math.min(now, R.lifeEnds(z))), gen: z.gen });
+export const looks = z => ({ body: z.body, kind: z.kind, seed: z.seed, shiny: !!z.shiny, fed: Object.fromEntries(R.TRAITS.map(([n], i) => [n, R.levelOf(z.traits[i])]).filter(x => x[1])) });
+export const small = (z, now) => ({ id: z.id, name: R.nameOf(z), ...looks(z), stage: R.stageOf(z, z.gone || Math.min(now, R.lifeEnds(z))), gen: z.gen });
 const wildLooks = x => ({ id: 0, name: `A wild ${R.BODIES[x.body].toLowerCase()}`, wild: true, body: x.body, kind: x.kind, seed: x.seed, shiny: false, fed: {}, stage: 2 });
 function card(node, chain, raw, me) {
   const now = clock(chain), z = R.asOf(raw, now), ends = R.lifeEnds(z), over = !z.gone && now >= ends;
@@ -105,9 +105,8 @@ export function ranchView(node, address) {
     busy: doing.map(o => ({ kind: o.kind, id: o.id ?? null, egg: o.egg ?? null })),
     newer: node.newRules, little: node.newest, race: { no: h.race, left: left(chain, chain.ranch.raceAt), theme: h.race % 4, stretch: R.STRETCH[h.race % 4], needs: R.STATS[R.NEEDS[h.race % 4]], next: [1, 2, 3].map(i => R.STRETCH[(h.race + i) % 4]), in: entrants(h.inRace), room: R.FIELD },
     arena: { no: h.bout, left: left(chain, chain.ranch.boutAt), in: entrants(h.inArena), plan: h.inArena.filter(x => nest.herd.includes(x.id)).map(x => Array.from({ length: R.TURNS }, (_, i) => Math.floor(x.plan / 3 ** i) % 3))[0] ?? null, room: R.FIELD },
-    season: { no: chain.calendar?.season ?? 1, pot: formatAmount(chain.cupPot), points: chain.nests.get(me)?.points ?? 0, prizes: prizesOf(chain).map(x => formatAmount(chain.cupPot * x / 100n)), best: chain.ranch.best.map(([a, n]) => ({ ...who(a), points: n })) },
-    races: [...chain.races].sort((a, b) => b[0] - a[0]).slice(0, 8).map(([no, r]) => ({ no, course: r.course, runners: r.heats.flat().filter(x => x.id).length, mine: r.heats.flat().some(x => x.id && chain.fronklings.get(x.id)?.owner === me), yours: r.heats.flatMap(l => [...l].sort((a, b) => sum(a) - sum(b)).map((x, i) => x.id && chain.fronklings.get(x.id)?.owner === me && { name: R.nameOf(chain.fronklings.get(x.id)), place: i + 1, of: l.length }).filter(Boolean)), first: r.heats.map(l => { const w = best(l); return w.id ? { name: R.nameOf(chain.fronklings.get(w.id)), id: w.id } : { name: 'a wild one' }; }) })),
-    bouts: [...chain.bouts].sort((a, b) => b[0] - a[0]).slice(0, 8).map(([no, l]) => ({ no, n: l.length, mine: l.findIndex(b => [b.a, b.b].some(x => x.id && chain.fronklings.get(x.id)?.owner === me)), results: l.map(b => { const n = x => (x.wild ? wildLooks(x).name.toLowerCase() : R.nameOf(chain.fronklings.get(x.id))), pair = [b.a, b.b]; return { winner: n(pair[b.winner]), loser: n(pair[1 - b.winner]), mine: pair.some(x => x.id && chain.fronklings.get(x.id)?.owner === me) }; }) })),
+    season: { no: (chain.calendar?.season ?? 1) + (chain.ranch.ahead ?? 0), mountain: node.mountain, replay: !!chain.cup?.steps.length, pot: formatAmount(node.mountain && chain.ranch.ahead ? chain.cupPot - chain.cup.pot : chain.cupPot), points: chain.nests.get(me)?.points ?? 0, prizes: prizesOf(chain).map(x => formatAmount((node.mountain && chain.ranch.ahead ? chain.cupPot - chain.cup.pot : chain.cupPot) * x * (node.mountain ? 70n : 100n) / 10_000n)), best: chain.ranch.best.slice(0, 10).map(([a, n]) => ({ ...who(a), points: n })) },
+    ...replays(chain, me),
     past: [...chain.fronklings.values()].filter(z => z.owner === me && z.gone).sort((a, b) => b.gone - a.gone).slice(0, 12).map(z => ({ ...small(z, now), egg: z.egg || null, record: { wins: z.wins, victories: z.victories, points: z.points } })), alive: [...chain.nests.values()].reduce((n, x) => n + x.herd.filter(Boolean).length, 0),
   };
 }
@@ -122,12 +121,26 @@ export function fronklingView(node, id, address) {
 /** What could come out of the egg that this one left, in percent. */
 function odds(z) { return { body: z.body > 4 ? 5 : 84, kind: 76, shiny: z.shiny ? 25 : 0, better: z.stats.map(s => (s >= 700 ? 45 : s >= 400 ? 30 : 12)), start: z.stats.map(s => 30 + Math.trunc(s / 10)) }; }
 
+/** What there is to watch: the last nights and races with everybody in them, and one's own from the whole week that the chain keeps. */
+function replays(chain, me) {
+  const own = x => !!x.id && chain.fronklings.get(x.id)?.owner === me, name = x => (x.wild ? wildLooks(x).name : R.nameOf(chain.fronklings.get(x.id))), latest = m => [...m].sort((a, b) => b[0] - a[0]), out = { races: [], myRaces: [], bouts: [], myBouts: [] };
+  latest(chain.races).forEach(([no, r], i) => {
+    const heats = r.heats.map((l, heat) => { const order = [...l].sort((a, b) => sum(a) - sum(b)); return { heat, in: l.map(x => ({ name: name(x), mine: own(x) })), won: name(order[0]), yours: order.map((x, k) => own(x) && { name: name(x), place: k + 1, of: l.length }).filter(Boolean) }; });
+    if (i < 10) out.races.push({ no, runners: r.heats.flat().filter(x => x.id).length, heats }); for (const h of heats) if (h.yours.length && out.myRaces.length < 12) out.myRaces.push({ no, many: heats.length, ...h });
+  });
+  latest(chain.bouts).forEach(([no, l], i) => {
+    const fights = l.map((b, k) => ({ fight: k, in: [b.a, b.b].map(x => ({ name: name(x), mine: own(x) })), won: b.winner }));
+    if (i < 10) out.bouts.push({ no, fights }); for (const f of fights) if (f.in.some(x => x.mine) && out.myBouts.length < 12) out.myBouts.push({ no, many: fights.length, ...f });
+  });
+  return out;
+}
+
 /** A race or a night at the arena, to watch again. */
 export function raceView(node, no, little) {
   const { world: chain } = node, r = (little ? chain.littles : chain.races).get(Number(no)), now = clock(chain); if (!r) throw new Error('That race is no longer kept');
   return { no: Number(no), course: r.course.map(c => R.STRETCH[c]), heats: r.heats.map(l => { const order = [...l].sort((a, b) => sum(a) - sum(b)); return l.map(x => ({ ...runner(node, chain, x, now, little), times: x.times, fell: x.fell, total: sum(x), place: order.indexOf(x) + 1 })); }) };
 }
-const runner = (node, chain, x, now, little) => { if (x.wild) return { ...wildLooks(x), ...(little && { stage: 0 }) }; const z = chain.fronklings.get(x.id); return { ...small(R.asOf(z, now), now), owner: whoIn(node)(z.owner), mine: !!node.mine(z.owner) }; };
+export const runner = (node, chain, x, now, little) => { if (x.wild) return { ...wildLooks(x), ...(little && { stage: 0 }) }; const z = chain.fronklings.get(x.id); return { ...small(R.asOf(z, now), now), owner: whoIn(node)(z.owner), mine: !!node.mine(z.owner) }; };
 export function boutView(node, no) {
   const { world: chain } = node, l = chain.bouts.get(Number(no)), now = clock(chain); if (!l) throw new Error('Those fights are no longer kept');
   return { no: Number(no), bouts: l.map(b => ({ a: runner(node, chain, b.a, now), b: runner(node, chain, b.b, now), H: b.H, winner: b.winner, turns: b.turns })) };
@@ -144,6 +157,7 @@ export function ranchNotices(chain, x, own, add, who) {
   if (x.type === 'littlerun') add('littlerun', { to, id: x.id, name, race: x.race, place: x.place, of: x.of });
   if (x.type === 'fought') add('fought', { to, id: x.id, name, bout: x.bout, won: x.won, foe: x.foe ? called(chain, x.foe) : 'a wild one', amount: formatAmount(x.amount) });
   if (x.type === 'crowned') add('crowned', { to, id: x.id, name, place: x.place, no: x.no });
+  if (x.type === 'champion') add('champion', { to, id: x.id, name, place: x.place, points: x.points, amount: formatAmount(x.amount), no: x.no });
   if (x.type === 'cup') add('cup', { to, amount: formatAmount(x.amount), place: x.place, no: x.no });
 }
 /** Pop-ups for what just came of your own actions. */
@@ -166,7 +180,7 @@ export function ranchResults(chain, x, own, who, many, height) {
 export function ranchNews(chain, ev, who) {
   if (!chain.ranch) return null; const of = t => ev.filter(e => e.type === t), said = e => ({ by: who(e.address), id: e.id, name: called(chain, e.id), looks: face(chain, e.id), h: e.h }), raced = of('raced'), wins = new Map(); for (const e of raced) if (e.place === 1) wins.set(e.id, (wins.get(e.id) ?? 0) + 1);
   const star = [...wins].sort((a, b) => b[1] - a[1])[0], left = of('goodbye').map(e => ({ ...said(e), days: e.days, egg: !!e.egg, won: (chain.fronklings.get(e.id)?.wins ?? 0) + (chain.fronklings.get(e.id)?.victories ?? 0) }));
-  return { hatched: of('hatched').length, shiny: of('hatched').filter(e => e.shiny).map(said), races: new Set(raced.map(e => e.race)).size, fights: of('fought').filter(e => e.won).length, star: star ? { ...said(raced.find(e => e.id === star[0])), n: star[1] } : null, farewell: left.sort((a, b) => b.won - a.won)[0] ?? null, drills: of('drill').length, cup: of('cup').map(e => ({ ...who(e.address), amount: formatAmount(e.amount), place: e.place, no: e.no })) };
+  return { hatched: of('hatched').length, shiny: of('hatched').filter(e => e.shiny).map(said), races: new Set(raced.map(e => e.race)).size, fights: of('fought').filter(e => e.won).length, star: star ? { ...said(raced.find(e => e.id === star[0])), n: star[1] } : null, farewell: left.sort((a, b) => b.won - a.won)[0] ?? null, drills: of('drill').length, champion: of('champion').sort((a, b) => a.place - b.place).slice(0, 3).map(e => ({ ...said(e), place: e.place, points: e.points, no: e.no })), cup: of('cup').map(e => ({ ...who(e.address), amount: formatAmount(e.amount), place: e.place, no: e.no })) };
 }
 /** For profiles. */
 export function ranchCard(chain, address) {

@@ -1,4 +1,5 @@
 // Gone Fronkin'. The same game as before, square by square and fish by fish; test/fronkonomy.test.js holds the two next to each other.
+import * as price from "./prices";
 import { amount, caller, drop, early, fail, FRONK, height, i32At, i64At, keep, lode, more, name, number, part, put, put32, put64, read, round, square, time } from "../builders/lib/fronk";
 import { costs, DAILY, fees, fill, free, payFrom, pot, RUNS, SEASONAL } from "./bank";
 import { COLS, FISH, KINDS } from "./fish";
@@ -9,9 +10,8 @@ import { found } from "./ranch";
 import { best, byte, clearBest, climb, holder, int, keepPerson, lots, lotsIn, person, same, TOP } from "./people";
 import { s32, s64, s8, say, sWho } from "./say";
 
-export const ROOM = 100, MOST_BAIT = 500, BAIT: i64 = FRONK / 20;
-const CAST: i64 = FRONK / 4, MAX_ROD = 6, DAY = 1108, WEAR = 7 * DAY, TROPHY = 2, SEASON_DAYS = 30;
-const RODS: StaticArray<i64> = [0, 2500000, 6000000, 16000000, 40000000, 100000000];
+export const ROOM = 100, MOST_BAIT = 500;
+const MAX_ROD = 6, DAY = 1108, WEAR = 7 * DAY, TROPHY = 2, SEASON_DAYS = 30;
 const NEAR: StaticArray<i32> = [60, 55, 50, 45, 40], MISS: StaticArray<i32> = [14, 12, 10, 9, 8];
 const BITE: StaticArray<i32> = [0, 5, 10, -15, -10, 10], RARE: StaticArray<i32> = [0, 0, 5, 20, 10, 10]; // the weather
 export const HHC = 20;
@@ -108,9 +108,9 @@ export function crowd(who: StaticArray<u8>): i32 { const t = tank(who); let n = 
 function squeeze(who: StaticArray<u8>): void { if (crowd(who) <= ROOM) return; let out = -1; for (let k = 0; k < KINDS; k++) if (counted(k) && has(KIND_AT + k) > 0 && (out < 0 || fish(k, 1) < fish(out, 1))) out = k; if (out >= 0) { add(KIND_AT + out, -1); keepStore(who); } }
 
 // ---------------------------------------------------------------- what people do
-function share(price: i64, top: bool): void { costs(price); fill(DAILY, price * (top ? 30 : 35) / 100); fill(SEASONAL, price * (top ? 10 : 15) / 100); }
-/** In the pond, with nothing on the hook, a cast may also cost less. Then everything it can bring is that much less too: its points, and how likely the rarest things are. */
-const CHEAP: i64 = FRONK / 10, plain = (x: StaticArray<u8>): bool => x[1] == 0 && x[4] == 0;
+function share(n: i64, top: bool): void { costs(n); fill(DAILY, n * max(price.now(price.DAY) - (top ? 5 : 0), 0) / 100); fill(SEASONAL, n * max(price.now(price.SEASON) - (top ? 5 : 0), 0) / 100); }
+/** In the pond a cast costs less, with or without bait. Everything it can bring is that much less too: its points, and how likely the rarest things are. */
+const inPond = (x: StaticArray<u8>): bool => x[1] == 0;
 export function cast(x: StaticArray<u8>): i32 {
   if (x.length != 5 || x[1] > 4 || x[2] > 24 || x[3] > 1 || x[4] > 3) fail("that's not a way to cast");
   const who = caller(), spot = i32(x[1]), worm = x[4] & 1, lure = x[4] & 2, a = angler(who), d = day();
@@ -118,7 +118,7 @@ export function cast(x: StaticArray<u8>): i32 {
   if (min(a.rod, 5) < spot + 1) fail("you need a better rod to fish there");
   if (worm) { if (bait(a, 0) < 1) fail("you have no worms left"); setBait(a, 0, bait(a, 0) - 1); }
   if (lure) { if (bait(a, 1 + spot) < 1) fail("you have no lure for there"); setBait(a, 1 + spot, bait(a, 1 + spot) - 1); }
-  const cheap = plain(x) && amount() == CHEAP; share(cheap ? CHEAP : CAST, false); a.waiting = 1; a.last = height(); keep(at(who), gear);
+  const cheap = inPond(x); share(price.now(cheap ? price.POND : price.CAST), false); a.waiting = 1; a.last = height(); keep(at(who), gear);
   const q = new StaticArray<u8>(37); put(q, 0, who); q[32] = x[1]; q[33] = x[2]; q[34] = x[3]; q[35] = x[4]; q[36] = u8(cheap);
   keep(number(113, d.from + d.queue), q); d.queue++;
   return early() ? height() : height() + 1;                         // when it has to be woken
@@ -126,12 +126,12 @@ export function cast(x: StaticArray<u8>): i32 {
 export function rod(x: StaticArray<u8>): void {
   const who = caller(), a = angler(who); if (a.rod >= MAX_ROD) fail("there is no better rod");
   if (x.length != 2 || i32(x[1]) != a.rod + 1) fail("rods come one level at a time"); if (level((a.before + a.points) / 200) < a.rod * 10) fail("that rod takes a higher fishing level");
-  share(RODS[a.rod], a.rod + 1 == MAX_ROD); a.rod++; a.since = height(); keep(at(who), gear);
+  share(price.now(price.RODS + a.rod - 1), a.rod + 1 == MAX_ROD); a.rod++; a.since = height(); keep(at(who), gear);
 }
 export function buyBait(x: StaticArray<u8>): void {
   if (x.length != 3 || x[1] > 5 || x[2] < 1 || x[2] > 100) fail("buy 1 to 100 at a time");
   const who = caller(), a = angler(who), i = i32(x[1]), n = i32(x[2]); if (bait(a, i) + n > MOST_BAIT) fail("you can carry 500 of each");
-  share(BAIT * max(i, 1) * n, false); setBait(a, i, bait(a, i) + n); keep(at(who), gear);
+  share(price.now(price.BAIT) * max(i, 1) * n, false); setBait(a, i, bait(a, i) + n); keep(at(who), gear);
 }
 export function give(x: StaticArray<u8>): void {
   free(); if (x.length != 37) fail("say which fish, and to whom");
@@ -228,7 +228,7 @@ export function reel(): void {
 
 // ---------------------------------------------------------------- casts in a row: signed once, paid ahead, one in every block
 // "=" has how many runs there are and whose turn it is, and "=" with a number is one of them: like a cast, and then how many are left,
-// how many it was, the last block, and what each one costs. They sit close together: when one ends, the last one takes its place.
+// how many it was, the last block, what each one costs 4, and whether that was the pond's price 4 (1: yes, 2: no, 0: from before prices could change). They sit close together: when one ends, the last one takes its place.
 const RUN = 56, HEAD = name(61), MOST = 300, FEE: i64 = FRONK / 100, RUNNING = 2; // somebody's `waiting` is 1 for one cast, and 2 or more for a run
 const slot = (i: i32): StaticArray<u8> => number(61, i);
 /** The first one goes with the fee everybody pays for sending something. Each of the others pays the same fee when it's cast. */
@@ -237,14 +237,14 @@ export function start(x: StaticArray<u8>): void {
   const who = caller(), n = i32(x[5]) | i32(x[6]) << 8, a = angler(who); if (n < 2 || n > MOST) fail("2 to 300 casts in a row");
   if (a.waiting) fail("one line at a time");
   if (min(a.rod, 5) < i32(x[1]) + 1) fail("you need a better rod to fish there");
-  const each = plain(x) && amount() == CHEAP * n + FEE * (n - 1) ? CHEAP : CAST, all = each * n + FEE * (n - 1), head = read(HEAD, 8), i = i32At(head, 0); costs(all); fill(RUNS, all);
-  const q = new StaticArray<u8>(RUN); put(q, 0, who); q[32] = x[1]; q[33] = x[2]; q[34] = x[3]; q[35] = x[4]; put32(q, 36, n); put32(q, 40, n); put64(q, 48, each);
+  const pond = price.now(price.POND), cheap = inPond(x), each = cheap ? pond : price.now(price.CAST), all = each * n + FEE * (n - 1), head = read(HEAD, 8), i = i32At(head, 0); costs(all); fill(RUNS, all);
+  const q = new StaticArray<u8>(RUN); put(q, 0, who); q[32] = x[1]; q[33] = x[2]; q[34] = x[3]; q[35] = x[4]; put32(q, 36, n); put32(q, 40, n); put32(q, 48, i32(each)); put32(q, 52, cheap ? 1 : 2);
   keep(slot(i), q); put32(head, 0, i + 1); keep(HEAD, head); a.waiting = RUNNING + i; a.last = height(); keep(at(who), gear);
 }
 /** Take run i out. What was paid for casts that never happened goes back. */
 function end(i: i32, q: StaticArray<u8>, head: StaticArray<u8>): void {
   const who = part(q, 0, 32), left = i32At(q, 36), last = i32At(head, 0) - 1, a = angler(who); a.waiting = 0; keep(at(who), gear);
-  if (left) payFrom(RUNS, who, (i64At(q, 48) + FEE) * left - (left == i32At(q, 40) ? FEE : 0));
+  if (left) payFrom(RUNS, who, (i64(i32At(q, 48)) + FEE) * left - (left == i32At(q, 40) ? FEE : 0));
   if (i != last) { const l = read(slot(last), RUN), other = part(l, 0, 32); keep(slot(i), l); angler(other).waiting = RUNNING + i; keep(at(other), gear); }
   drop(slot(last)); put32(head, 0, last); if (last) keep(HEAD, head); else drop(HEAD);
 }
@@ -259,11 +259,11 @@ export function runs(): void {
   for (let done = 0; done < todo && more(ENOUGH);) {
     if (i >= i32At(head, 0)) i = 0;
     const q = read(slot(i), RUN); if (i32At(q, 44) == h) { i++; continue; }      // had a turn, and moved here since
-    const who = part(q, 0, 32), a = angler(who), spot = i32(q[32]), price = i64At(q, 48), left = i32At(q, 36), first = left == i32At(q, 40); done++;
+    const who = part(q, 0, 32), a = angler(who), spot = i32(q[32]), cost: i64 = i32At(q, 48), how = i32At(q, 52), left = i32At(q, 36), first = left == i32At(q, 40); done++;
     // What's on the hook is used up like in any other cast. When there's no more, it goes on without.
     let bare = q[35]; if (bare & 1) { if (bait(a, 0) > 0) setBait(a, 0, bait(a, 0) - 1); else bare &= 2; } if (bare & 2) { if (bait(a, 1 + spot) > 0) setBait(a, 1 + spot, bait(a, 1 + spot) - 1); else bare &= 1; } q[35] = bare;
-    fill(RUNS, -price); fill(DAILY, price * 35 / 100); fill(SEASONAL, price * 15 / 100); if (!first) { fill(RUNS, -FEE); off += FEE; }
-    a.last = h; land(a, who, q, won, sure, price == CHEAP); put32(q, 36, left - 1); put32(q, 44, h);
+    fill(RUNS, -cost); fill(DAILY, price.percent(cost, price.DAY)); fill(SEASONAL, price.percent(cost, price.SEASON)); if (!first) { fill(RUNS, -FEE); off += FEE; }
+    a.last = h; land(a, who, q, won, sure, how ? how == 1 : cost == FRONK / 10); put32(q, 36, left - 1); put32(q, 44, h);
     if (left > 1) { keep(slot(i), q); i++; } else end(i, q, head);
   }
   if (off) fees(off);

@@ -1,4 +1,5 @@
 // What the page shows of the Ranch. The rules are in ranch.js, and what counts is in the Fronkonomy app. `node` is a FronkNode.
+import * as P from './prices.js';
 import { formatAmount, UNIT } from './chain.js';
 import { isAddress } from './crypto.js';
 import { holding } from './trophies.js';
@@ -9,7 +10,7 @@ import * as R from './ranch.js';
 
 export const RANCH_KINDS = ['egg', 'hatch', 'nourish', 'cuddle', 'drill', 'callit', 'race', 'fight', 'goodbye', 'bed', 'warmmeal', 'medicine', 'setfree', 'little'];
 export const FOODS = [...F.CROPS.map(c => c.name), ...SPOTS.map(s => `Fish from the ${s.name.replace(/^The /, '')}`)];
-const PRICES = { egg: R.EGG, hatch: R.HATCH, drill: R.DRILL, name: UNIT, entry: R.ENTRY }, whoIn = node => a => a && { address: a, name: node.nameOf(a), yours: !!node.mine(a) };
+const PRICES = { egg: P.EGG, hatch: P.HATCH, drill: P.DRILL, name: P.NAMING, entry: P.ENTRY }, whoIn = node => a => a && { address: a, name: node.nameOf(a), yours: !!node.mine(a) };
 const wallet = (node, address) => (isAddress(address) ? address : node.wallets[0].address), clock = chain => chain.height;
 /** About when a block is, for the page's countdowns: the Ranch itself only knows blocks. */
 const when = (chain, h) => (chain.last?.time ?? 0) + (h - chain.height) * R.BLOCK;
@@ -19,15 +20,15 @@ const left = (chain, at) => Math.max(1, at - chain.height);
 export function prepareRanch(plan, kind, from, { id, egg, food, trophy, stat, hard, name, plan: moves, on, fish, first, second, third }) {
   if (!plan.ranch) throw new Error('This chain has no ranch yet');
   const n = x => { const v = Number(x ?? 0); if (!Number.isSafeInteger(v) || v < 0) throw new Error('Unclear'); return v; };
-  if (kind === 'egg') return { amount: R.EGG };
+  if (kind === 'egg') return { amount: P.priceOf(plan, P.EGG) };
   if (kind === 'setfree') { if (!plan.fightPot) throw new Error('That opens with the next games update'); const e = plan.nests.get(from)?.eggs.find(x => x.no === n(egg)); if (!e) throw new Error('you don’t have that egg'); if (e.parent) throw new Error('A fronkling left that one to you'); return { egg: e.no, amount: 0n }; }
-  if (kind === 'hatch') { const e = plan.nests.get(from)?.eggs.find(x => x.no === n(egg)); if (!e) throw new Error('you don’t have that egg'); return { egg: e.no, amount: e.parent ? R.HATCH : 0n }; }
+  if (kind === 'hatch') { const e = plan.nests.get(from)?.eggs.find(x => x.no === n(egg)); if (!e) throw new Error('you don’t have that egg'); return { egg: e.no, amount: e.parent ? P.priceOf(plan, P.HATCH) : 0n }; }
   if (kind === 'nourish') return { id: n(id), food: trophy ? 255 : n(food), trophy: Number(trophy) < 0 && Number.isInteger(Number(trophy)) ? Number(trophy) : n(trophy), amount: 0n };
-  if (kind === 'drill') return { id: n(id), stat: n(stat), hard: !!hard, amount: R.DRILL };
-  if (kind === 'callit') return { id: n(id), name: String(name ?? '').trim(), amount: UNIT };
+  if (kind === 'drill') return { id: n(id), stat: n(stat), hard: !!hard, amount: P.priceOf(plan, P.DRILL) };
+  if (kind === 'callit') return { id: n(id), name: String(name ?? '').trim(), amount: P.priceOf(plan, P.NAMING) };
   if (kind === 'little') { const z = plan.fronklings.get(n(id)); if (!z) throw new Error('There is no such fronkling'); const d = R.ageOf(z, clock(plan)); if (d >= R.YOUNG) throw new Error('It’s big enough for the real races now'); if ((z.little ?? 0) >> d & 1) throw new Error('One race a day is plenty for a little one'); if (z.nap) throw new Error('It’s asleep'); if (z.sick) throw new Error('It’s ill'); return { id: z.id, amount: 0n }; }
-  if (kind === 'race') return { id: n(id), amount: R.ENTRY };
-  if (kind === 'fight') { if (!Array.isArray(moves) || moves.length !== R.TURNS || moves.some(m => ![0, 1, 2].includes(m))) throw new Error('A plan takes six moves'); return { id: n(id), plan: moves, amount: R.ENTRY }; }
+  if (kind === 'race') return { id: n(id), amount: P.priceOf(plan, P.ENTRY) };
+  if (kind === 'fight') { if (!Array.isArray(moves) || moves.length !== R.TURNS || moves.some(m => ![0, 1, 2].includes(m))) throw new Error('A plan takes six moves'); return { id: n(id), plan: moves, amount: P.priceOf(plan, P.ENTRY) }; }
   if (kind === 'bed') return { id: n(id), on: !!on, amount: 0n };
   if (kind === 'warmmeal' || kind === 'medicine') { // better to hear it here than to pay the fee for nothing
     const z = plan.fronklings.get(n(id)); if (kind === 'medicine' && !z?.sick) throw new Error('It isn’t ill');
@@ -94,7 +95,7 @@ export function ranchView(node, address) {
   const entrants = l => l.map(x => { const z = g.fronklings.get(x.id); return z && { ...small(R.asOf(z, now), now), owner: who(z.owner), strength: x.strength, mine: z.owner === me }; }).filter(Boolean).sort((a, b) => b.strength - a.strength);
   const jobs = g.ranch.jobs ?? [];
   return {
-    you: me, now, fee: formatAmount(chain.fee), price: Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, formatAmount(v)])), most: R.HERD, room: R.NEST, free: !!chain.fightPot, blockSecs: R.BLOCK,
+    you: me, now, fee: formatAmount(chain.fee), price: Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, formatAmount(P.priceOf(chain, v))])), shares: P.ranchShares(chain), most: R.HERD, room: node.pondFlat ? R.NEST : 8, free: !!chain.fightPot, blockSecs: R.BLOCK,
     herd: nest.herd.filter(Boolean).map(id => { const z = g.fronklings.get(id); return z ? { ...card(node, g, z, me), coming: changed(z), won: lately(node, id), past: history(node, id), little: littleCard(node, g, z, me, jobs.some(j => j.little === id)), drills: jobs.filter(j => j.drill === id).map(j => ({ stat: j.stat, squares: j.squares })) } : { id, hatching: true }; }),
     eggs: nest.eggs.map(e => ({ ...eggCard(node, g, e, me), coming: !was?.eggs.some(x => x.no === e.no) })),
     food: food.map(([code, have, name, f, golden]) => ({ code, have, name, food: f, golden, ...(code >= 20 && { species: code - 20 }), ...(code < 20 && { crop: code >= 10 ? code : code }), ...gives(f, golden ? 4 : 1, code >= 20 ? code - 20 : -1) })),

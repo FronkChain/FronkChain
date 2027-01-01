@@ -97,6 +97,10 @@ function really(b, move) {
   return m.effect === 'copy' && other && !['copy', 'up'].includes(other.effect) ? { ...other, more: m.more } : m;
 }
 /** Whether a move can be used this turn. */
+/** Since the games after 0.17.3's, Birbshot can't shoot without bullets. */
+export const dry = (b, move) => { const me = b.on[b.side], m = MONSTERS[me.m]; return m.trick === 'clip' && !me.clip && !['reload', 'freeze'].includes(m.moves[move].effect); };
+/** Why a move can't be used this turn, or null. */
+export const whyNot = (b, move, guns = true) => { const me = b.on[b.side]; if (guns && dry(b, move)) return 'Out of bullets'; if (guns && me.stuck && dry(b, me.stuck - 1)) return usable({ ...b, on: b.on.map((x, i) => (i === b.side ? { ...x, stuck: 0 } : x)) }, move) ? null : 'Not twice in a row'; return usable(b, move) ? null : me.stuck ? 'It has to repeat its last move' : me.jam === move ? 'Crashed for this turn' : 'Not twice in a row'; };
 export const usable = (b, move) => { const me = b.on[b.side]; if (me.stuck) return me.stuck - 1 === move; return me.jam !== move && !(me.last === move && ONCE.includes(MONSTERS[me.m].moves[move].effect)); };
 
 const mixes = new Map();

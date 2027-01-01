@@ -17,12 +17,13 @@ function turn(old,i,tile){
   me.streak=me.last===i?me.streak+1:0;me.last=i;me.jam=-1;me.haunt=me.ice=0;
   let p=lit?m.hit:near?Math.floor((m.hit+m.miss)*2/5):m.miss,dealt=0;const mate=e==='finish'&&lit&&foe.hp*100<=40*D.hp,whole=mate||e==='out'&&lit;if(mate)notes.push('Checkmate');
   if(e==='number')p=2*(tile+1);if(e==='pops'){p=9*(tile%5+1);notes.push(`${tile%5+1} ${tile%5?'pops':'pop'}`)}
+  const shot=me.clip>0&&!whole&&e!=='freeze'&&e!=='reload';if(shot)me.clip--;
   if(['heal','drink','keep','reload'].includes(e)){heal(me,pc(max,p));if(e==='reload')me.clip=3}
   else if(e==='level'&&lit){const v=(Math.floor(me.hp*1000/max)+Math.floor(foe.hp*1000/D.hp))>>1,mine=Math.max(1,Math.floor(max*v/1000)),theirs=Math.max(1,Math.floor(D.hp*v/1000));if(mine>me.hp)out.healed=mine-me.hp;else out.hurt=me.hp-mine;if(theirs<foe.hp)out.hit=foe.hp-theirs;me.hp=mine;foe.hp=theirs;notes.push('Both now have the same share of their health')}
   else if(p){let n=whole?D.hp:power(p,me,foe);if(me.rage&&!whole)n*=2;if(lit)me.rage=0;
     if(A.trick==='heat')n=pc(n,e==='vent'?60+45*me.heat:100+14*me.heat);if(A.trick==='wick'&&e!=='out')n=pc(n,100+Math.floor(70*(max-me.hp)/max));if(A.trick==='snow')n=pc(n,100+25*Math.min(3,me.streak));
     if(A.trick==='fold'&&me.sharp)n=pc(n,135);if(A.trick==='alarm'&&me.beat===3){n=pc(n,170);notes.push('The alarm goes off')}if(A.trick==='links')n=pc(n,100+8*me.links);
-    if(me.clip&&!whole){n=pc(n,130);me.clip--}if(e==='wish')n=pc(n,40+28*me.candles);if(e==='spicy'&&foe.burn){n=pc(n,160);notes.push('The burn makes it worse')}if(me.teeth&&!whole)n=pc(n,100-12*me.teeth);
+    if(shot)n=pc(n,130);if(e==='wish')n=pc(n,40+28*me.candles);if(e==='spicy'&&foe.burn){n=pc(n,160);notes.push('The burn makes it worse')}if(me.teeth&&!whole)n=pc(n,100-12*me.teeth);
     if(e==='up'&&wasUnder)n=pc(n,190);if(e==='shear'){n=pc(n,100+32*me.wool);me.wool=0}if(e==='cash'&&lit&&me.saved){notes.push(`It pays back ${me.saved} it had saved`);n+=me.saved;me.saved=0}
     n=pc(n,100+15*foe.holes);
     if(e==='delay'){foe.toast+=n;foe.toastIn||=2;notes.push('Toast is on its way')}
@@ -41,7 +42,7 @@ function turn(old,i,tile){
   if(e==='wind')b.wind[s]=3;if(e==='burn'&&bad(foe,'It burns'))foe.burn=1;if(e==='haunt'&&bad(foe,'Its next move lights up half as many tiles'))foe.haunt=1;if(e==='freeze'&&bad(foe,'Two rows are closed'))foe.ice=1;
   if(e==='holes'&&bad(foe,'Holes in its armor'))foe.holes=Math.min(3,foe.holes+(lit?2:1));if(e==='under')me.under=1;if(e==='rest')me.rest=1;if(e==='jam'&&foe.last>=0){foe.jam=foe.last;notes.push(`${M[foe.m].moves[foe.last].name} won’t work next turn`)}if(e==='polish')me.shine=1;
   if(e==='aim')me.aim=12;if(e==='keep')me.keep=1;if(e==='seed'&&bad(foe,'A seed takes root'))foe.seed=1;if(e==='numb'&&bad(foe,'It goes numb'))foe.numb=3;if(e==='pull'&&foe.teeth<3&&bad(foe,'It hits softer from now on'))foe.teeth++;
-  if(e==='encore'&&foe.last>=0&&foe.jam!==foe.last&&!ONCE.includes(M[foe.m].moves[foe.last].effect)){foe.stuck=foe.last;notes.push(`It has to do ${M[foe.m].moves[foe.last].name} again`)}if(e==='stun'&&lit){foe.sleep=1;notes.push('It’s loading, and misses a turn')}
+  if(e==='encore'&&foe.last>=0&&foe.jam!==foe.last&&!(M[foe.m].trick==='clip'&&!foe.clip&&!['reload','freeze'].includes(M[foe.m].moves[foe.last].effect))&&!ONCE.includes(M[foe.m].moves[foe.last].effect)){foe.stuck=foe.last;notes.push(`It has to do ${M[foe.m].moves[foe.last].name} again`)}if(e==='stun'&&lit){foe.sleep=1;notes.push('It’s loading, and misses a turn')}
   if(e==='pollen'&&lit&&bad(foe,'A sneeze')&&++foe.pollen>=3){foe.pollen=0;foe.sleep=1}
   if(e==='return'){const L=['burn','holes','pollen','seed','numb','teeth'];if(L.some(k=>me[k])){if(bad(foe,'Everything that was wrong with it is now yours'))for(const k of L)foe[k]=Math.max(foe[k],me[k]);for(const k of L)me[k]=0}}
   if(A.trick==='grow')me.grow=Math.min(8,me.grow+1);if(A.trick==='wool')me.wool=Math.min(4,me.wool+1);if(A.trick==='regrow'&&me.hp>0)heal(me,pc(max,3));

@@ -9,6 +9,8 @@ import readline from 'node:readline';
 import { Writable } from 'node:stream';
 
 /** Names and posts come from strangers. Without this, one could hide text or move your cursor. */
+/** What a cast costs: less in the pond, and in older games only without bait there. */
+export const castFor = (f, spot, bait) => (f.cheap && !spot && (f.flat || !bait) ? f.cheap : f.price);
 export const plain = s => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu, '');
 const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const plural = (n, w, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
@@ -94,7 +96,7 @@ const HELP = {
     ranch: ['ranch [egg | hatch | release | feed | play | train | little | race | arena | name | bed | wake | cook | medicine | cup | goodbye] ...', 'Your fronklings', 'ranch on its own shows them, with a number for each pen, and what they can eat.\nranch egg                         get a wild egg\nranch hatch                       hatch your first egg, or ranch hatch 12\nranch feed 1 carrot               feed the one in pen 1\nranch play 1                      play with it\nranch train 1 speed hard          speed, swimming, flying, power, guard or wits\nranch little 1                    a little race, once a day until it’s three days old\nranch race 1                      enter the next race\nranch arena 1 strike trick block strike trick block\nranch name 1 Biscuit\nranch bed 1                       asleep it recovers faster. Then: ranch wake 1\nranch cook 1 mud-carp carrot potato corn\n                                  a warm meal, once a day\nranch medicine 1 mud-carp corn    a fish, and the crop you want to try\nranch cup                         the championship on the season’s last day, and who goes for you\nranch cup 1 strike trick block strike trick block\n                                  send the one in pen 1, with this plan\nranch goodbye 1                   when its thirty days are over'],
     market: ['market', 'What’s for sale'],
     buy: ['buy <number> [how many]', 'Buy something on the market'],
-    sell: ['sell fish <name> <price> <how many>, sell golden <crop> <price> <how many> or sell hat <number> <price>', 'Put something up for sale', 'The price is for one of them. 5% of the price is destroyed from your side, and 5% from the buyer’s'],
+    sell: ['sell fish <name> <price> <how many>, sell golden <crop> <price> <how many> or sell hat <number> <price>', 'Put something up for sale', 'The price is for one of them. A small part is destroyed from your side, and as much from the buyer’s'],
     unsell: ['unsell <number>', 'Take something back from the market'],
     offer: ['offer <number> <amount>', 'Offer less than what something on the market costs', 'It’s set aside until the seller accepts. It comes back if you take it back, somebody else gets it, or after three days.\nFor example: offer 12 40'],
     unoffer: ['unoffer <number>', 'Take your offer back'],
@@ -103,7 +105,7 @@ const HELP = {
     auction: ['auction [amount]', 'See today’s hat, or bid on it', 'The highest bid is destroyed. Everybody else gets theirs back.'],
     hat: ['hat [number]', 'Your hats, or put one on', 'hat 0 takes it off'],
     icon: ['icon [number]', 'What shows next to your name', 'On its own it lists what you can wear. Then for example: icon 1'],
-    picture: ['picture [number | off]', 'Your Hard Hat as your picture', 'On its own it lists the Hard Hats in your wallet. Then for example: picture 316'],
+    picture: ['picture [number | hog number | off]', 'Your Hard Hat or hog as your picture', 'On its own it lists those in your wallet. Then for example: picture 316, or picture hog 728'],
     givefish: ['givefish <fish number or name> <who>', 'Give away a trophy fish', 'By number: the one on display. By name: one of those that are only counted.'],
     release: ['release <fish number or name>', 'Let a trophy fish go, to make room', 'It’s gone for good.'],
     forum: ['forum [topic number] [all]', 'List the topics, or read one', 'Posts that lockers flagged are hidden, with the names of who flagged them.\nAdd all to read them anyway: forum all, or forum 5 all'],
@@ -561,7 +563,7 @@ export async function perform(argv, port, io) {
     const want = words.filter(w => !['the', 'deep'].includes(w)), spot = want.length ? names.indexOf(want.join(' ')) : f.spots.findLastIndex(s => s.open);
     if (spot < 0) throw new Oops(`Spots are ${names.join(', ')}`);
     if (tile < 1 || tile > 25) throw new Oops('Squares go from 1 to 25');
-    await act(`Cast in ${f.spots[spot].name} on ${wide ? 'the squares around' : 'square'} ${tile}${bait ? `, with ${['', 'a worm', 'a lure', 'a worm and a lure'][bait]},` : ''} for ${f.price} FRONK${times > 1 ? ` each, ${times} times` : ''}, ${fee}`, { kind: 'cast', spot, tile: tile - 1, wide, bait, ...(times > 1 && { times }) }, 'Your line is in the water.');
+    await act(`Cast in ${f.spots[spot].name} on ${wide ? 'the squares around' : 'square'} ${tile}${bait ? `, with ${['', 'a worm', 'a lure', 'a worm and a lure'][bait]},` : ''} for ${castFor(f, spot, bait)} FRONK${times > 1 ? ` each, ${times} times` : ''}, ${fee}`, { kind: 'cast', spot, tile: tile - 1, wide, bait, ...(times > 1 && { times }) }, 'Your line is in the water.');
     const after = (await get(`fishing?wallet=${pick.address}`)).lands;
     return say(`${after?.mine ? `Block ${after.mine} decides what bites.` : 'The next block or the one after decides what bites.'} See it with: fish`);
   } else if (cmd === 'rod') {
@@ -578,10 +580,10 @@ export async function perform(argv, port, io) {
     if (!f.baits[bait]) throw new Oops(f.both ? `Say worms, or whose lures you want: ${spots.join(', ')}` : 'Say worms or lures');
     await act(`Buy ${plural(n, f.baits[bait].name)} for ${Number((num(f.baits[bait].price) * n).toFixed(6))} FRONK, ${fee}`, { kind: 'bait', bait, count: n }, soon);
   } else if (cmd === 'picture') {
-    const h = await get(`myhats?wallet=${pick.address}`), now = state.faces?.[pick.address], word = (args[0] ?? '').replace(/^#/, ''); if (word === 'off') return act(`Take your picture off, ${fee}`, { kind: 'face', no: 0 }, soon);
-    if (h.off) return say('This is the practice network, which has no real Hard Hats.'); if (!h.numbers.length) return say(`There’s no Hard Hat from ORE Party in this wallet.${h.linked ? '' : ' If yours is in your Solana wallet, link that wallet first.'}`);
-    if (!args.length) return table(h.numbers.map(n => [`#${n}`, n === now ? 'your picture now' : ''])); const no = count(word); if (!h.numbers.includes(no)) throw new Oops('That one isn’t in your wallet. To see yours: picture');
-    await act(`Show Hard Hat #${no} as your picture, ${fee}`, { kind: 'face', no }, soon);
+    const h = await get(`myhats?wallet=${pick.address}`), now = state.faces?.[pick.address], hog = /^hog(shaft)?$/i.test(args[0] ?? ''), word = (args[hog ? 1 : 0] ?? '').replace(/^#/, ''), called = n => (n > 9e5 ? `Hogshaft #${n - 9e5}` : `Hard Hat #${n}`); if (word === 'off') return act(`Take your picture off, ${fee}`, { kind: 'face', no: 0 }, soon);
+    if (h.off) return say('This is the practice network, which has no real Hard Hats.'); if (!h.numbers.length) return say(`There’s no Hard Hat from ORE Party and no hog in this wallet.${h.linked ? '' : ' If yours is in your Solana wallet, link that wallet first.'}`);
+    if (!args.length) return table(h.numbers.map(n => [called(n), n === now ? 'your picture now' : ''])); const no = count(word) + (hog ? 9e5 : 0); if (!h.numbers.includes(no)) throw new Oops('That one isn’t in your wallet. To see yours: picture');
+    await act(`Show ${called(no)} as your picture, ${fee}`, { kind: 'face', no }, soon);
   } else if (cmd === 'icon') {
     const w = state.wallets.find(x => x.address === pick.address), names = ['Nothing', 'Alpaca socks', 'Hard hat', 'HaWG', 'The Shiny Shiba', 'The Mermaid', 'Mr Blobby', 'The champion’s belt', 'ORE nugget', 'A can of spam', 'Paintbrush', 'The seal', 'The farmer’s cape', 'A mythical shiba', 'Boarnfire', 'A mythical tardigrade', 'A mythical HaWG'], own = [...w.icons, 0];
     if (!w.icons.length) return say('You don’t have anything to wear next to your name yet.');

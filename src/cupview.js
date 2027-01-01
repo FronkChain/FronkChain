@@ -1,4 +1,5 @@
 // What the page shows of the championship: who's in it, whom they send, and everything that has happened so far. The rules are in ranch.js.
+import * as P from './prices.js';
 import { formatAmount } from './chain.js';
 import { isAddress } from './crypto.js';
 import { SEASON_DAYS } from './fishing.js';
@@ -38,12 +39,12 @@ export function cupView(node, address) {
   if (!node.mountain) return { none: true }; const { world: chain } = node, me = mineOf(node, address), phase = phaseOf(chain), c = chain.cup, name = who(node), pot = phase === 'far' || phase === 'today' || !c ? chain.cupPot : c.pot, coming = !['show', 'few'].includes(phase);
   const l = coming ? line(chain) : [], at = ranking(chain).findIndex(([a]) => a === me), sent = coming ? sendsNow(chain, me) : null, { ready } = node.outlook();
   return {
-    you: me, now: node.clock(), phase, no: chain.calendar.season, ...cupTimes(chain), pot: formatAmount(pot), prizes: R.SHARES.map(x => formatAmount(pot * BigInt(x) / 100n)), fee: formatAmount(chain.fee), least: R.LEAST,
+    you: me, now: node.clock(), phase, no: chain.calendar.season, ...cupTimes(chain), pot: formatAmount(pot), shares: P.cupShares(chain), prizes: P.cupShares(chain).map(x => formatAmount(pot * BigInt(x) / 100n)), fee: formatAmount(chain.fee), least: R.LEAST,
     ...(phase === 'closed' && { up: c.up, down: c.down }),
     line: l.map((x, i) => ({ place: i + 1, points: x.points, owner: name(x.a), mine: x.a === me, ...small(x.sent.z, chain.height), strength: R.rating(x.sent.z) })),
     mine: coming && at >= 0 ? { place: at + 1, picked: !!sent?.picked, id: sent?.z.id ?? null, plan: sent?.plan ?? R.FIRST_PLAN, coming: ready.some(o => o.from === me && o.kind === 'champion'), herd: (chain.nests.get(me)?.herd ?? []).filter(Boolean).map(id => chain.fronklings.get(id)).filter(z => able(chain, z)).map(z => ({ ...small(z, chain.height), points: z.points, strength: R.rating(z) })) } : null,
     show: c && c.state >= 2 && c.state < 4 ? {
-      no: c.season, n: c.n, up: c.up, down: c.down, done: c.state === 3, prizes: R.SHARES.map(x => formatAmount(c.pot * BigInt(x) / 100n)),
+      no: c.season, n: c.n, up: c.up, down: c.down, done: c.state === 3, prizes: P.cupShares(chain).map(x => formatAmount(c.pot * BigInt(x) / 100n)),
       in: c.in.map((z, i) => ({ i, id: z.id, name: R.nameOf(z), ...looks(z), stage: R.stageOf(z, c.from), owner: name(z.owner), mine: z.owner === me, blows: R.blows(z) })),
       steps: c.steps.map(s => ({ t: s.time, ...(s.times ? { times: s.times } : { bouts: s.bouts.map(f => ({ a: f.a, b: f.b, H: f.H, winner: f.winner, turns: f.turns })) }) })),
     } : null,

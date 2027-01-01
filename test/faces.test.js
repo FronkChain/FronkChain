@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { b58decode, b58encode, newKey } from '../src/crypto.js';
-import { Faces, HATS_PARTY, STALE } from '../src/faces.js';
+import { faceName, Faces, HATS_PARTY, hogList, STALE } from '../src/faces.js';
 import { dataFor, opFrom } from '../src/fronkonomy.js';
 import { Parties } from '../src/parties.js';
+import { Pictures } from '../src/pictures.js';
 import { PARTY_PROGRAM } from '../src/shares.js';
 
 const CORE = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d', SYSTEM = '11111111111111111111111111111111', any = () => newKey().address;
@@ -38,4 +39,18 @@ test('what goes to the games, and what a node asks ore.party for', async () => {
   const asked = [], get = async url => { asked.push(url); return { status: 200, body: [Buffer.from(JSON.stringify({ image: `https://ore.party/hard-hat/a/${'ab'.repeat(16)}.jpg` }))] }; }; let kept;
   const p = new Parties({ get, save: x => { kept = x; } }); assert.equal(await p.hatPic(7), null); assert.equal(asked.length, 0, 'nothing until somebody turns it on'); p.turnFaces(true); assert.deepEqual(kept, { on: false, faces: true });
   assert.equal(await p.hatPic(7), `hard-hat/a/${'ab'.repeat(16)}.jpg`); assert.deepEqual(asked, [`https://ore.party/api/nft/${HATS_PARTY}/7`], 'a number, and no wallet'); await assert.rejects(p.ask('/api/parties', x => x), /turned off/); p.turnFaces(false); assert.equal(await p.hatPic(8), null);
+});
+
+test('hogs from Hogshaft: who has which, listed, sold, and where their pictures may come from', async () => {
+  const s = pretend(), [me, you, shop] = [any(), any(), any()]; let now = 1e12; const hogs = new Map([[900_001, any()], [900_728, any()], [902_974, any()]]), f = new Faces({ call: s.call, now: () => now, hogs });
+  s.nft(me, hogs.get(900_728), 'Hogshaft #728'); s.nft(you, hogs.get(902_974)); s.nft(me, undefined, 'Hogshaft #5'); s.hat(728, you);
+  assert.deepEqual(await f.hogsOf([me]), [900_728], 'only real ones'); assert.ok(f.has(900_728, [me])); assert.equal(f.has(900_728, [you]), false); await f.look([728, 902_974, 900_001, 900_002]); assert.ok(f.has(728, [you]), 'hat 728 is another thing'); assert.ok(f.has(902_974, [you])); assert.equal(f.has(900_001, [me]), false, 'burned'); assert.equal(f.has(900_002, [me]), false, 'no such one');
+  s.nft(shop, hogs.get(900_728)); now += 6e5; await f.look([900_728]); assert.equal(f.has(900_728, [me]), false, 'listed or sold'); assert.deepEqual(await f.hogsOf([me]), []); assert.deepEqual(await new Faces({ call: s.call, hogs: new Map() }).hogsOf([me]), []);
+  assert.equal(faceName(900_728), 'Hogshaft #728'); assert.equal(faceName(728), 'Hard Hat #728'); assert.deepEqual(opFrom(dataFor({ kind: 'face', no: 900_728 }), 0n), { kind: 'face', no: 900_728 });
+  const png = Buffer.alloc(40); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(960, 16); png.writeUInt32BE(960, 20); const at = 'https://gateway.irys.xyz/EAwN9d4yHD7fE4UYbXsMaqaipbGBbyBTv5JwpSrygs8f/727.png'; let to = 'https://abc.mainnet-1.datasprite-cdn.com/x/727.png'; const asked = [], get = async url => { asked.push(url); return url === at ? { status: 302, headers: new Map([['location', to]]) } : { status: 200, body: [png] }; };
+  const p = new Pictures({ get }); assert.equal((await p.hog(728)).type, 'image/png'); assert.deepEqual(asked, [at, to]); for (to of ['http://abc.datasprite-cdn.com/', 'https://127.0.0.1/x.png', 'https://evil.com/datasprite-cdn.com', 'https://datasprite-cdn.com.evil.com/', 'https://a.datasprite-cdn.com:8080/x', at]) { asked.length = 0; assert.equal(await new Pictures({ get }).hog(728), null, to); assert.ok(asked.every(x => x === at)); } assert.equal(p.hog(0), null); assert.equal(p.hog('../x'), null);
+});
+
+test('the list of hogs that comes along', () => {
+  const m = hogList(); assert.equal(m.size, 2972); assert.equal(new Set(m.values()).size, 2972); for (const [no, a] of [[218, 'ARPfpA52d7x1P55xPKq3PSrxtHj2GbK7X5WHHrBqwyWB'], [728, '7V8gwd7Ci9iWuupvRvCqJDemXNpm5AcsBHvUGGe44AtZ'], [2974, 'Fu3Li4NfL9fUWq2McmMCBTMcr9zchJgQACMd9oEbjHcj']]) assert.equal(m.get(900_000 + no), a); assert.equal(m.get(900_206), undefined); assert.equal(hogList('/nowhere').size, 0);
 });

@@ -116,7 +116,7 @@ pkg update -y; apt-get full-upgrade -y -o Dpkg::Options::=--force-confold; pkg i
       apt full-upgrade
       pkg install nodejs-lts unzip
       termux-setup-storage
-      unzip ~/storage/downloads/FronkChain-0.17.3.zip
+      unzip ~/storage/downloads/FronkChain-0.18.0.zip
       cd ~/fronkchain
       termux-wake-lock
       node fronk.js

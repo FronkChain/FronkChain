@@ -1,4 +1,5 @@
 // Fronk, the pup everybody shares.
+import * as price from "./prices";
 import { caller, drop, fail, FRONK, height, i32At, keep, name, named, number, part, put, put32, read } from "../builders/lib/fronk";
 import { costs } from "./bank";
 import { int, keepPerson, person, same, sameAt } from "./people";
@@ -29,9 +30,9 @@ function friend(who: StaticArray<u8>): void {
   if (n == SOCK_MEALS) { keep(number(109, p.fans), who); p.fans++; }
 }
 export function ate(who: StaticArray<u8>, percent: i32): void { const p = pup(); p.food = min(FULL, p.food + FULL * percent / 100); friend(who); }
-export function feed(x: StaticArray<u8>): void { costs(FRONK / 2); const who = caller(); canEat(int(x, 1), who, false); pup().food += MEAL; eating(who); friend(who); }
+export function feed(x: StaticArray<u8>): void { costs(price.now(price.MEAL)); const who = caller(); canEat(int(x, 1), who, false); pup().food += MEAL; eating(who); friend(who); }
 export function christen(x: StaticArray<u8>): void {
-  costs(50 * FRONK); const p = pup(), who = caller(), owner = new StaticArray<u8>(32); if (int(x, 1) != p.n) fail("that was for an earlier pup"); if (p.letters) fail("he already has a name");
+  costs(price.now(price.PUP)); const p = pup(), who = caller(), owner = new StaticArray<u8>(32); if (int(x, 1) != p.n) fail("that was for an earlier pup"); if (p.letters) fail("he already has a name");
   const called = part(x, 5, x.length - 5), whose = named(called, owner); if (whose < 0) fail("he can't be called that"); if (whose == 1 && !same(owner, who)) fail("that is somebody's public name");
   p.letters = called.length; put(page!, NAME, called); put(page!, NAMER, who);
 }

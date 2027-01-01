@@ -176,14 +176,33 @@ test('the battle pot: 30% of every move, a ticket each, and one wins it all at m
   const after = w.games().fightPot; assert.deepEqual([after.amount, after.tickets, after.last.by, after.last.amount, after.last.of], [0n, 0, e.address, 9n * U, 30]);
   w.go([], 86400); w.go(); assert.equal(w.games().fightPot.last.by, e.address, 'a day without moves draws nothing'); while (moves < 31) turn(); assert.equal(w.games().fightPot.tickets, 1);
 });
-test('the pond without bait: 0.1 a cast for two fifths of the points, and the old price still works', () => {
+test('Birbshot can’t shoot without bullets, and a miss uses one too: it reloads, or tells everybody not to move', async () => {
+  const { MONSTERS, whyNot } = await import('../src/battle.js'), B = MONSTERS.findLastIndex(m => m.name === 'Birbshot'), w = world(6), at = k => [0, 1].find(n => sideOf(k.address) === n); let who;
+  while (!w.games().battle || w.games().battle.on.some(x => !x)) w.go();
+  // Birbshot is on, with this many bullets, against something healthy; `last`, `jam` and `stuck` as in the note.
+  const put = (bullets, { last = -1, jam = -1, stuck = 0 } = {}) => { while (w.games().battle.on.some(x => !x) || !w.folk.some(k => at(k) === w.games().battle.side)) w.go(); const g = w.games().battle, s = g.side; who = w.folk.find(k => at(k) === s && !g.moves.some(m => m[0] === k.address));
+    w.note('b', null, b => { const m = 48 + s * 88, o = 48 + (1 - s) * 88, x = 224 + s * 60, off = g.on[s].m - b.readInt32LE(m); b.fill(0, m, m + 88); b.fill(0, x, x + 60); b.writeInt32LE(B - off, m); b.writeInt32LE(300, m + 4); b.writeInt32LE(jam, m + 60); b.writeInt32LE(last, m + 64); b.writeInt32LE(1, m + 84); b.writeInt32LE(stuck, x + 20); b.writeInt32LE(bullets, x + 56); b.fill(0, o + 8, o + 60); b.writeInt32LE(5000, o + 4); return 344; });
+    const now = w.games().battle; assert.equal(now.on[s].m, B); return now; };
+  const go = move => { const b = w.games().battle, page = whyNot(b, move), why = w.do(who, { kind: 'move', turn: b.turn, monster: B, move, amount: U }); assert.equal(!!why, !!page, `move ${move}: ${why} / ${page}`); if (why) { assert.match(why, /can't be used/); return page; } const s = b.side; w.go(); const x = w.games().battle.on[s]; return x?.m === B ? x.clip : null; };
+  for (const [move, left] of [[0, 2], [1, 3], [3, 3]]) { put(3); assert.equal(go(move), left, `move ${move} with three bullets`); }
+  put(0); assert.equal(go(0), 'Out of bullets'); assert.equal(go(2), 'Out of bullets'); assert.equal(go(1), 0, 'nobody move works');
+  put(0); assert.equal(go(3), 3, 'and so does reloading');
+  let hits = 0, misses = 0; for (let i = 0; i < 60 && (hits < 2 || misses < 5); i++) { const was = put(3), foe = was.on[1 - was.side].hp; assert.equal(go(2), 2, 'Point Blank uses a bullet, hit or miss'); w.games().battle.on[1 - was.side].hp < foe ? hits++ : misses++; } assert.ok(hits && misses, `${hits} hits, ${misses} misses`);
+  // Made to repeat its last shot without a bullet for it: then it may do something else. And whatever jams, something is left.
+  put(0, { last: 2, stuck: 3 }); assert.equal(go(2), 'Out of bullets'); assert.equal(go(3), 3); put(1, { last: 2, stuck: 3 }); assert.equal(go(3), 'It has to repeat its last move'); put(0, { last: 1, jam: 1 }); assert.equal(go(1), 'Crashed for this turn'); assert.equal(go(3), 3);
+  // With nobody playing, it reloads by itself.
+  const b = put(0), s = b.side; for (let i = 0; i < 40 && w.games().battle.turn === b.turn; i++) w.go(); assert.equal(w.games().battle.on[s].clip, 3);
+  assert.equal(whyNot(put(0), 2, false), null, 'with the games from before it still could');
+});
+test('the pond: 0.1 a cast with or without bait, always for two fifths of the points', () => {
   const w = world(6), [a, b, c] = w.folk, cast = (k, o) => w.do(k, { kind: 'cast', spot: 0, tile: 12, wide: true, bait: 0, ...o }), pot = () => w.games().fishPot;
-  assert.equal(cast(a, { amount: U / 10n }), null); assert.match(cast(b, { amount: U / 5n }), /price/); assert.equal(w.do(b, { kind: 'bait', bait: 1, count: 5, amount: U / 4n }), null); assert.match(cast(b, { amount: U / 10n, bait: 1 }), /price/, 'not with a worm'); assert.equal(cast(b, { amount: U / 4n, bait: 1 }), null); assert.equal(cast(c, { amount: U / 4n }), null, 'what older versions send'); w.go();
-  const p = pot(), had = w.chain.balance(a.address); assert.equal(w.do(a, { kind: 'casts', spot: 0, tile: 12, wide: true, bait: 0, times: 40, amount: U / 10n * 40n + U / 100n * 39n }), null); for (let i = 0; i < 45; i++) w.go(); assert.equal(had - w.chain.balance(a.address), U / 10n * 40n + U / 100n * 40n); assert.equal(pot() - p, U / 10n * 40n * 35n / 100n); assert.ok(!w.games().runs.size);
-  assert.match(w.do(a, { kind: 'casts', spot: 0, tile: 12, wide: true, bait: 1, times: 40, amount: U / 10n * 40n + U / 100n * 39n }), /price/);
-  // The same fish at both prices: what it scores.
-  const full = new Map(), cheap = new Map(); for (let i = 0; i < 300; i++) { const l = [], k = i % 2 ? a : b; if (w.games().waiting_?.length) { w.go(); continue; } l.push(w.op(k, { kind: 'cast', spot: 0, tile: 12, wide: true, bait: 0, amount: i % 2 ? U / 10n : U / 4n })); const h = w.go(l); for (const e of G.eventsOf([...h.events, ...w.go().events].flatMap(e => e.logs ?? []), {})) if (e.type === 'fish' && e.points) (e.address === a.address ? cheap : full).set(`${e.species} ${e.weight} ${e.boon ?? 0}`, e.points); }
-  const avg = m => [...m.values()].reduce((n, x) => n + x, 0) / m.size; assert.ok(cheap.size > 10 && full.size > 10); assert.ok(avg(cheap) / avg(full) > 0.2 && avg(cheap) / avg(full) < 0.8, `${avg(cheap)} and ${avg(full)}`);
+  assert.equal(cast(a, { amount: U / 10n }), null); assert.match(cast(b, { amount: U / 5n }), /price/); assert.equal(w.do(b, { kind: 'bait', bait: 1, count: 60, amount: U * 3n }), null); assert.match(cast(b, { amount: U / 4n, bait: 1 }), /price/, 'the old price with a worm'); assert.match(cast(c, { amount: U / 4n }), /price/, 'and without');
+  assert.equal(cast(b, { amount: U / 10n, bait: 1 }), null); w.go();
+  for (const [k, bait] of [[a, 0], [b, 1]]) { const p = pot(), had = w.chain.balance(k.address); assert.equal(w.do(k, { kind: 'casts', spot: 0, tile: 12, wide: true, bait, times: 40, amount: U / 10n * 40n + U / 100n * 39n }), null); for (let i = 0; i < 45; i++) w.go(); assert.equal(had - w.chain.balance(k.address), U / 10n * 40n + U / 100n * 40n); assert.equal(pot() - p, U / 10n * 40n * 35n / 100n); assert.ok(!w.games().runs.size); }
+  assert.match(w.do(a, { kind: 'casts', spot: 0, tile: 12, wide: true, bait: 0, times: 40, amount: U / 4n * 40n + U / 100n * 39n }), /price/);
+  // What fish score with and without a worm: the same small share of what the kind is worth.
+  const got = [[], []]; for (let i = 0; i < 500 && (got[0].length < 12 || got[1].length < 12); i++) { const k = i % 2 ? b : a; if (i % 40 === 1) w.do(b, { kind: 'bait', bait: 1, count: 30, amount: U * 3n / 2n }); const h = w.go([w.op(k, { kind: 'cast', spot: 0, tile: 12, wide: true, bait: i % 2, amount: U / 10n })]); for (const e of G.eventsOf([...h.events, ...w.go().events].flatMap(e => e.logs ?? []), {})) if (e.type === 'fish' && e.points && !e.boon) got[i % 2].push([e.species, e.points]); }
+  assert.ok(got.every(l => l.length >= 12), got.map(l => l.length).join()); const most = l => { const m = new Map(); for (const [s, p] of l) m.set(s, Math.max(m.get(s) ?? 0, p)); return m; }, [x, y] = got.map(most), both = [...x.keys()].filter(s => y.has(s)); assert.ok(both.length); for (const s of both) assert.ok(x.get(s) / y.get(s) > 0.4 && x.get(s) / y.get(s) < 2.5, `${s}: ${x.get(s)} and ${y.get(s)}`);
 });
 test('the box for the games update says what these games bring', async () => {
   const { GAMES_NEWS } = await import('../src/gamesnews.js'), { OLD_GAMES } = await import('../src/movein.js'); assert.equal(GAMES_NEWS.of, sha256(wasm).toString('hex'), 'the games changed: rewrite src/gamesnews.js, then put the new hash there'); assert.ok(GAMES_NEWS.brings.length);
@@ -206,7 +225,7 @@ test('a tank from before is put in order, and the page shows it like that before
 
 test('trophies that are only counted do everything the others do: compost, kitchen, ranch, presents and the market', () => {
   const w = world(), [a, b] = w.folk, x = RARE.find(i => S.SPECIES[i].rarity === 2), top = RARE.find(i => S.SPECIES[i].rarity === 4); w.tile = 24; w.xp(a, xpOf(85)); w.stock(a, [[0, 20], [24 + x, 6], [24 + top, 1]]); fishes(w, a, [[1, x, 900]]); w.go();
-  assert.equal(plant(w, a, 7, 20), null); w.go(); const dry = waters(w, a), xp0 = F.farmer(w.games(), a.address).xp; assert.equal(w.do(a, { kind: 'compost', field: 0, crop: F.NOTHING, fish: -1 - x }), null); assert.deepEqual(waters(w, a).slice(0, 20), dry.slice(0, 20).map(n => n + 12)); assert.equal(has(w, a).more[x], 5); assert.equal(w.games().yards.get(a.address).owed, 20 * 12 * 9 / 10);
+  assert.equal(plant(w, a, 7, 20), null); w.go(); const dry = waters(w, a), xp0 = F.farmer(w.games(), a.address).xp; assert.equal(w.do(a, { kind: 'compost', field: 0, crop: F.NOTHING, fish: -1 - x }), null); assert.deepEqual(waters(w, a).slice(0, 20), dry.slice(0, 20).map(n => n + 12)); assert.equal(has(w, a).more[x], 5);
   w.note('p', null, p => { p.writeInt32LE(40_000, 8); return w.chain.appData.get('1:70').length / 2; });
   assert.equal(w.do(a, { kind: 'cook', pet: 1, fish: F.NOTHING, trophy: -1 - x, first: 0, second: 0, third: 0 }), null); assert.equal(has(w, a).more[x], 4); assert.match(w.do(a, { kind: 'cook', pet: 1, fish: x, trophy: 0, first: 0, second: 0, third: 0 }) ?? '', /./, 'not as a small fish');
   assert.match(w.do(a, { kind: 'heap', field: 0, list: [[24 + x, 4]] }), /plain crops|small fish/); assert.match(w.do(a, { kind: 'gift', list: [[24 + x, 4]] }) ?? 'ok', /./); assert.equal(has(w, a).more[x], 4, 'the heap and the town don’t take trophies');
@@ -249,10 +268,17 @@ test('a hundred trophies for everybody: presents and the market stop there, and 
   const now = has(w, b); assert.ok(rare >= 12, `${rare} rare ones`); assert.ok(now.more[top] >= were.more[top], 'legendary ones stay'); assert.ok(Object.entries(now.more).filter(([k]) => S.SPECIES[k].rarity === 2).reduce((n, [, m]) => n + m, 0) < 61);
 });
 
-test('only a tenth of the water from compost and the heap is experience, and it comes off the next harvests', () => {
-  const w = world(), [a, b] = w.folk; w.tile = 24; for (const k of [a, b]) { w.xp(k, xpOf(20)); w.stock(k, [[0, 5000], [13, 3], [18, 40]]); } assert.equal(plant(w, a, 0, 20), null); assert.equal(plant(w, b, 0, 20), null); w.go();
-  assert.equal(w.do(a, { kind: 'compost', field: 0, crop: 5, fish: 0 }), null); const o = w.games().yards.get(a.address).owed; assert.equal(o, 72, 'nine tenths of 80'); const x0 = F.farmer(w.games(), a.address); assert.equal(w.do(a, { kind: 'farm', crop: F.NOTHING, mask: F.toMask([]) }), null); const x1 = F.farmer(w.games(), a.address);
-  assert.deepEqual([x1.xp - x0.xp, x1.points - x0.points, w.games().yields.get(a.address), w.games().yards.get(a.address).owed, x1.harvested - x0.harvested], [8, 8, 8, 0, 20], 'a tenth of 80, and all the crops');
+test('of the water that was compost a tenth counts, for the plants that got it, and nothing carries over to another harvest', () => {
+  const w = world(), [a, b, c] = w.folk, bring = k => { const x = F.farmer(w.games(), k.address); assert.equal(w.do(k, { kind: 'farm', crop: F.NOTHING, mask: F.toMask([]) }), null); const y = F.farmer(w.games(), k.address); assert.equal(y.xp - x.xp, y.points - x.points); return [y.harvested - x.harvested, y.points - x.points]; };
+  w.tile = 24; for (const k of [a, b, c]) { w.xp(k, xpOf(20)); w.stock(k, [[0, 5000], [13, 3], [18, 400]]); w.note('f', k, n => { n.writeInt32LE(w.chain.height + 5000, 32); return n.length; }); }
+  // Corn that was only just planted, all compost: 25 times 16, and a tenth of that. Again and again it's the same.
+  const corn = (k, field) => w.do(k, { kind: 'farm', crop: 2, mask: F.toMask(Array.from({ length: 24 }, (_, i) => field * 25 + i)), amount: 80_000n * 24n });
+  for (let i = 0; i < 3; i++) { assert.equal(corn(a, 0), null); assert.equal(w.do(a, { kind: 'heap', field: 0, list: [[0, 300]] }), null); assert.deepEqual(bring(a), [24, 24 * 16 - Math.floor(24 * 16 * 9 / 10)]); }
+  // Too little to ripen them. Something else brought in meanwhile counts in full, and these count by what each got.
+  assert.equal(corn(b, 0), null); assert.equal(w.do(b, { kind: 'farm', crop: 0, mask: F.toMask([25, 26, 27]), amount: 20_000n * 3n }), null); assert.equal(w.do(b, { kind: 'compost', field: 0, crop: F.NOTHING, fish: -1 - RARE.find(i => S.SPECIES[i].rarity === 2) }) === null || w.do(b, { kind: 'heap', field: 0, list: [[0, 150]] }) === null, true);
+  const water = n => { for (const t of [0, 1, 2]) { w.tile = t; for (let i = 0; i < n; i++) w.go(); } w.tile = 24; }; water(4); const [many, points] = bring(b); assert.equal(many >= 3, true); assert.ok(points >= 12, `${points}: three carrots in the rain are 12`);
+  // And what 0.17.2's games wrote down is forgotten.
+  w.note('(', c, n => { n.writeInt32LE(900, 68); return 72; }); assert.equal(w.do(c, { kind: 'farm', crop: 0, mask: F.toMask([0, 1, 2]), amount: 20_000n * 3n }), null); water(4); assert.deepEqual(bring(c), [3, 12]);
 });
 
 test('levels: one curve for all three, every rod has its own, and fishing counts what was caught in seasons before', () => {
@@ -262,15 +288,15 @@ test('levels: one curve for all three, every rod has its own, and fishing counts
   assert.equal(S.angler(w.games(), a.address).rod, 6);
 });
 
-test('what’s given to the town after its goal is reached is a present: no more points for it', () => {
+test('a gift that goes over the town’s goal counts in full', () => {
   const w = world(), [a, b] = w.folk; w.go(); w.note(')', null, n => { n.writeInt32LE(12000, 12); return 60; }); const t = w.games().town; assert.equal(t.goal, 12000); const c = (t.crop + 1) % 8, worth = V.worth(c), need = Math.ceil(t.goal / worth); w.stock(a, [[c, need + 200]]); w.stock(b, [[c, 200]]);
-  const f0 = F.farmer(w.games(), a.address).xp; assert.equal(w.do(a, { kind: 'gift', list: [[c, need + 100]] }), null); const f1 = F.farmer(w.games(), a.address).xp; assert.ok(Math.abs((f1 - f0) - t.goal / 2) <= worth, `${f1 - f0} for half of ${t.goal}`); assert.equal(w.games().town.given >= t.goal, true);
+  const f0 = F.farmer(w.games(), a.address).xp; assert.equal(w.do(a, { kind: 'gift', list: [[c, need + 100]] }), null); const f1 = F.farmer(w.games(), a.address).xp; assert.equal(f1 - f0, (need + 100) * worth / 2); assert.equal(w.games().town.given >= t.goal, true);
   assert.match(w.do(b, { kind: 'gift', list: [[c, 100]] }), /until tomorrow/); assert.equal(F.store(w.games(), b.address).crops[c], 200, 'nothing is lost');
 });
 
 test('every cast somebody ever made comes out of the full history, page by page', async () => {
   const { Shelf } = await import('../src/shelf.js'), { shownBlock } = await import('../src/suite.js'), os = await import('node:os'), path = await import('node:path'), { FronkNode } = await import('../src/node.js');
-  const w = world(), [a, b] = w.folk, all = [], cast = k => C.makeOp(k, { kind: 'call', app: 1, steps: 3000, most: 100000, data: G.dataFor({ kind: 'cast', spot: 0, tile: 7, wide: true, bait: 0 }), amount: S.CAST_PRICE, nonce: w.chain.nonces.get(k.address) ?? 0 }, w.chain.id, C.FEE, true);
+  const w = world(), [a, b] = w.folk, all = [], cast = k => C.makeOp(k, { kind: 'call', app: 1, steps: 3000, most: 100000, data: G.dataFor({ kind: 'cast', spot: 0, tile: 7, wide: true, bait: 0 }), amount: S.CAST_PRICE * 2n / 5n, nonce: w.chain.nonces.get(k.address) ?? 0 }, w.chain.id, C.FEE, true);
   for (let i = 0; i < 260; i++) all.push(w.go(i % 3 ? [cast(a), ...(i % 5 ? [] : [cast(b)])] : [])); const own = all.flatMap(x => (shownBlock(x, 1).events ?? []).filter(e => e.type === 'fish' && e.address === a.address).map(() => x.height)).reverse(); assert.ok(own.length > 150);
   const shelf = new Shelf(fs.mkdtempSync(path.join(os.tmpdir(), 'fronk-shelf-')), 'x'); shelf.addViews(all); const node = { suite: 1, world: { refishFrom: 0 }, ask: async (what, { address, before, n, suite, only }) => shelf.past(address, before ?? Infinity, n, x => shownBlock(x, suite), only) }, got = []; let before; do { const x = await FronkNode.prototype.castsBefore.call(node, a.address, before); assert.ok(x.rows.length <= 101); got.push(...x.rows); before = x.more; } while (before);
   assert.deepEqual(got.map(x => x.height), own); assert.ok(got.some(x => x.name && x.size && x.points > 0) && got.every(x => x.spot === S.SPOTS[0].name && x.square !== null)); await assert.rejects(FronkNode.prototype.castsBefore.call(node, 'nobody'), /full address/);

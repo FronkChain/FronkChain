@@ -173,7 +173,7 @@ export function wild(strength, luck) {
 
 // ---------------------------------------------------------------- the calendar, the prices, and who runs against whom
 export const EGG = 10_000_000n, HATCH = 2_000_000n, DRILL = 100_000n, ENTRY = 500_000n; // a wild egg, hatching one that was left behind, a drill, and entering a race or the arena
-export let EVERY = 140; export const HERD = 3, NEST = 8, HEAT = 6, LEAST = 4, FIELD = 60; // blocks between races (about three hours); how many somebody can raise and how many eggs they can have; runners in a heat, at the most and at the least; and entries
+export let EVERY = 140; export const HERD = 3, NEST = 10, HEAT = 6, LEAST = 4, FIELD = 60; // blocks between races (about three hours); how many somebody can raise and how many eggs they can have; runners in a heat, at the most and at the least; and entries
 export const BOND = 500;                                            // it takes this much to be left an egg
 export const RACE_TIRES = 150, FIGHT_TIRES = 200, PLACES = [10, 6, 3, 1, 0, 0], FIGHT_POINTS = [2, 8];
 /** Even ones run together: the strongest in the first heat, and heats of about the same size. */

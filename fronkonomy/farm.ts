@@ -1,5 +1,6 @@
 // Fronk Farm and his kitchen. It rains on the tile ORE lands on, on everybody's field at once, so nobody has to do anything for that.
 // Whether a crop is golden, a meal burns or Fronk hands out a blessing is decided by the round after the one somebody acted in.
+import * as price from "./prices";
 import { amount, caller, drop, FRONK, height, i32At, i64At, keep, lode, more, fail, name, number, part, put, put32, put64, read, sol, square, time } from "../builders/lib/fronk";
 import { change, costs, fill, free, GROWERS, HARVEST, payFrom, pot } from "./bank";
 import { blessed, canBless } from "./battle";
@@ -13,7 +14,7 @@ import { s32, s64, s8, say, sBytes, sWho } from "./say";
 import { ANY, CROP, EASY, NEED } from "./tables";
 
 const PLOTS = 25, FIELDS = 5, CROPS = 8, GOLD = 10, NOTHING = 255, GOLDEN = 300, WEEK = 7 * 1108, START = 1000;
-const RENTS: StaticArray<i64> = [15 * FRONK, 40 * FRONK, 100 * FRONK, 250 * FRONK], LEVELS: StaticArray<i32> = [20, 30, 40, 50];
+const LEVELS: StaticArray<i32> = [20, 30, 40, 50];
 const FISH_FILLS: StaticArray<i32> = [5, 11, 22, 37, 57, 91], CROP_FILLS: StaticArray<i32> = [1, 1, 2, 2, 3, 3, 4, 4], GOLD_FILLS = 22;
 export function level(xp: i64): i32 { let lo = 1, hi = 99; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (i64(NEED[m]) <= xp) lo = m; else hi = m - 1; } return lo; }
 
@@ -63,9 +64,10 @@ export function farm(x: StaticArray<u8>): void {
   if (x.length != 18) fail("say what to plant, and where");
   const who = caller(), crop = i32(x[1]), f = farmer(who), got = new StaticArray<u8>(CROPS); sky(); store(who);
   if (crop != NOTHING && crop >= CROPS) fail("there is no such crop");
-  let xp = 0, many = 0;
-  for (let i = 0; i < PLOTS * FIELDS; i++) if (plot(i) && mine(i / PLOTS) && ripe(i)) { const c = cropOf(plot(i)); got[c]++; many++; xp += CROP[c * 3 + 1]; setPlot(i, 0); }
-  if (many) { const y = yard(who), off = min(y.owed, xp); if (off) { y.owed -= off; xp -= off; keepYard(who); } }
+  let xp = 0, many = 0, rich = 0;
+  for (let i = 0; i < PLOTS * FIELDS; i++) if (plot(i) && mine(i / PLOTS) && ripe(i)) { const c = cropOf(plot(i)); if (!many) yard(who); got[c]++; many++; xp += CROP[c * 3 + 1]; rich += plot_[YARD + i]; plot_[YARD + i] = 0; setPlot(i, 0); }
+  xp -= rich * 9 / 10;                                             // of the water that was compost, a tenth counts
+  if (many) keepYard(who);
   const was = level(f.xp); f.xp += xp; f.points += xp; f.harvested += many;
   let planted = 0, spots = 0;
   if (crop != NOTHING && level(f.xp) < CROP[crop * 3]) fail("you need a higher farming level for that");
@@ -78,8 +80,8 @@ export function farm(x: StaticArray<u8>): void {
   if (crop != NOTHING && !planted) fail("something is growing there already");
   if (!many && crop == NOTHING) fail("nothing is ripe yet");
   let cost: i64 = 0;
-  if (crop != NOTHING) { const own = min(has(SEED_AT + crop), planted), price: i64 = CROP[crop * 3 + 2]; add(SEED_AT + crop, -own); cost = price * (planted - own); if (amount() > price * spots) fail("that's not the price"); }
-  change(cost); fill(HARVEST, cost * 35 / 100); fill(GROWERS, cost * 15 / 100);
+  if (crop != NOTHING) { const own = min(has(SEED_AT + crop), planted), each = price.now(price.SEEDS + crop); add(SEED_AT + crop, -own); cost = each * (planted - own); if (amount() > each * spots) fail("that's not the price"); }
+  change(cost); fill(HARVEST, price.percent(cost, price.DAY)); fill(GROWERS, price.percent(cost, price.SEASON));
   for (let i = 0; i < CROPS; i++) add(i, got[i]);
   keepStore(who);
   if (many) {
@@ -103,13 +105,13 @@ export function compost(x: StaticArray<u8>): void {
   let what = GOLD + crop, n = 24;                                   // water for each plot, like the heap gives: src/village.js has the same numbers
   if (no) { const one = take(who, no), k = i32(one[4]); if (i64At(one, 45)) fail("that one is far too special for that"); what = 100 + k; n = RICH[max(2, fish(k, 1)) - 2]; farmer(who); }
   else { store(who); if (has(GOLDEN_AT + crop) < 1) fail("you don't have that one"); add(GOLDEN_AT + crop, -1); keepStore(who); }
-  if (!pour(field * PLOTS, (field + 1) * PLOTS, n)) fail("nothing is growing there"); owes(who); keepFarmer(who); say(11); sWho(who); s8(field); s8(what);
+  yard(who); if (!pour(field * PLOTS, (field + 1) * PLOTS, n, true)) fail("nothing is growing there"); keepYard(who); keepFarmer(who); say(11); sWho(who); s8(field); s8(what);
 }
 export function rent(x: StaticArray<u8>): void {
   const who = caller(), field = byte(x, 1), f = farmer(who); if (field < 1 || field >= FIELDS) fail("there is no such field");
   // Whoever has it already may keep it, from before each field had a level of its own.
   if (level(f.xp) < LEVELS[field - 1] && !mine(field)) fail("that field takes a higher farming level"); if (field > 1 && !mine(field - 1)) fail("rent the one before it first");
-  costs(RENTS[field - 1]); if (until(field - 1) >= height() + WEEK) fail("it's rented for more than a week already");
+  costs(price.now(price.RENTS + field - 1)); if (until(field - 1) >= height() + WEEK) fail("it's rented for more than a week already");
   put32(page, 32 + (field - 1) * 4, max(until(field - 1), height() - 1) + WEEK); keepFarmer(who);
 }
 /** Which pup, a fish by kind or a trophy by number, and three crops. */
@@ -140,7 +142,7 @@ export function dawn(): void {
     if (o[0] == 1) {
       let found = 0; const f = farmer(who); store(who); yard(who); const extra = new StaticArray<i32>(CROPS); for (let c = 0; c < CROPS; c++) if (o[33 + c]) extra[c] = stars(c);
       const odds = good() == DESERT ? GOLDEN / 2 : GOLDEN;
-      for (let c = 0; c < CROPS; c++) for (let k = 0; k < i32(o[33 + c]); k++) if (luck(who, 1 << 30 | n << 16 | c << 8 | k, odds) == 0 || (extra[c] && luck(who, 1 << 27 | n << 16 | c << 8 | k, GOLDEN * 10 / extra[c]) == 0)) { add(GOLDEN_AT + c, 1); f.golden |= 1 << c; found++; say(12); sWho(who); s8(c); }
+      for (let c = 0; c < CROPS; c++) for (let k = 0; k < i32(o[33 + c]); k++) if (luck(who, 1 << 30 | n << 16 | c << 8 | k, odds) == 0 || (extra[c] && luck(who, 1 << 27 | n << 16 | c << 8 | k, odds * 10 / extra[c]) == 0)) { add(GOLDEN_AT + c, 1); f.golden |= 1 << c; found++; say(12); sWho(who); s8(c); }
       if (found) { keepStore(who); keepFarmer(who); }
       continue;
     }
@@ -165,10 +167,11 @@ export const farmersToday = (): i32 => sky().people;
 
 // ---------------------------------------------------------------- the yard: everything about a farm that came later. How many of each crop somebody ever grew comes first
 @unmanaged class Yard { n0: i32; n1: i32; n2: i32; n3: i32; n4: i32; n5: i32; n6: i32; n7: i32; known: i32; things: i32; orderDay: i32; orders: i32; helpDay: i32; helpedDay: i32; helped: i32; gave: i32; gaveWeek: i32; owed: i32; }
-const YARD = 72;
-let plot_: StaticArray<u8> = new StaticArray<u8>(YARD);
-function yard(who: StaticArray<u8>): Yard { plot_ = read(name(40, who), YARD); return changetype<Yard>(changetype<usize>(plot_)); }
-function keepYard(who: StaticArray<u8>): void { keep(name(40, who), plot_); }
+// After that, one byte for each plot: how much of the water of what's growing there was compost. (`owed` is from 0.17.2's games, where it was taken off later harvests. It's forgotten now.)
+const YARD = 72, FULL_YARD = YARD + PLOTS * FIELDS;
+let plot_: StaticArray<u8> = new StaticArray<u8>(FULL_YARD);
+function yard(who: StaticArray<u8>): Yard { plot_ = read(name(40, who), FULL_YARD); const y = changetype<Yard>(changetype<usize>(plot_)); y.owed = 0; return y; }
+function keepYard(who: StaticArray<u8>): void { let n = FULL_YARD; while (n > YARD && plot_[n - 1] == 0) n--; keep(name(40, who), part(plot_, 0, n)); }
 const grew = (c: i32, n: i32): void => { put32(plot_, c * 4, i32At(plot_, c * 4) + n); };
 /** For the first star of each crop. The second takes four times as many, and the third twenty times. */
 const STARS: StaticArray<i32> = [400, 250, 150, 120, 80, 50, 40, 25];
@@ -182,15 +185,12 @@ function handIn(x: StaticArray<u8>, at: i32, twice: i32): i32 {
   for (; at < x.length; at += 3) { const c = i32(x[at]), n = i32(x[at + 1]) | i32(x[at + 2]) << 8, w = worth(c); if (!n || has(c) < n) fail("you don't have that many"); add(c, -n); all += n * (c == twice ? 2 * w : w); if (all > 1000000) fail("that's too much at once"); }
   return all;
 }
-/** Everything that's still growing between two plots gets this much water. */
-let poured = 0;
-function pour(from: i32, to: i32, n: i32): bool { let any = false; poured = 0; for (let i = from; i < to; i++) { const p = plot(i); if (p && !ripe(i)) { const c = CROP[cropOf(p) * 3 + 1], lacks = c - (water(i) - (p & 0xffffff)); const w = min(n, lacks); setPlot(i, p - w); poured += w; any = true; } } return any; }
-/** Compost makes things ripe sooner, but only a tenth of its water is experience. The rest is taken off when something is brought in next. */
-function owes(who: StaticArray<u8>): void { const y = yard(who); y.owed += poured * 9 / 10; keepYard(who); }
+/** Everything that's still growing between two plots gets this much water. Compost is remembered, in the yard that's open: only a tenth of it is experience. */
+function pour(from: i32, to: i32, n: i32, compost: bool = false): bool { let any = false; for (let i = from; i < to; i++) { const p = plot(i); if (p && !ripe(i)) { const c = CROP[cropOf(p) * 3 + 1], lacks = c - (water(i) - (p & 0xffffff)); const w = min(n, lacks); setPlot(i, p - w); if (compost) plot_[YARD + i] = u8(i32(plot_[YARD + i]) + w); any = true; } } return any; }
 /** The heap: half of the water that went into what somebody throws on it comes back, spread over the 25 plots of a field. */
 export function heap(x: StaticArray<u8>): void {
   free(); const who = caller(), field = byte(x, 1); farmer(who); sky(); if (field >= FIELDS || !mine(field)) fail("that field isn't yours right now");
-  store(who); const n = handIn(x, 2, -1) / 50; if (!n) fail("that's too little to do anything"); if (!pour(field * PLOTS, (field + 1) * PLOTS, n)) fail("nothing is growing there"); owes(who); keepStore(who); keepFarmer(who);
+  store(who); const n = handIn(x, 2, -1) / 50; if (!n) fail("that's too little to do anything"); yard(who); if (!pour(field * PLOTS, (field + 1) * PLOTS, n, true)) fail("nothing is growing there"); keepYard(who); keepStore(who); keepFarmer(who);
 }
 
 // ---------------------------------------------------------------- what everybody shares: today's number that the orders come from, and what the town wants this week
@@ -243,12 +243,12 @@ export function help(x: StaticArray<u8>): void {
   const m = yard(who); if (m.helpDay == d) fail("you helped somebody today already"); m.helpDay = d; keepYard(who); farmer(who); if (pour(0, PLOTS * FIELDS, 2)) keepFarmer(who);
 }
 /** Things to put up around the farm. They're only pretty, and what they cost is destroyed. */
-const THINGS: StaticArray<i64> = [5 * FRONK, 8 * FRONK, 10 * FRONK, 15 * FRONK, 20 * FRONK, 30 * FRONK, 50 * FRONK, 100 * FRONK];
-export function putUp(x: StaticArray<u8>): void { const who = caller(), i = byte(x, 1); if (i >= THINGS.length) fail("there is no such thing"); costs(THINGS[i]); const y = yard(who); if (y.things >> i & 1) fail("you have one already"); y.things |= 1 << i; keepYard(who); }
-/** For the town's goal, and half of it is experience, as far as it was needed. What it wants most counts twice. */
+const THINGS = 8;
+export function putUp(x: StaticArray<u8>): void { const who = caller(), i = byte(x, 1); if (i >= THINGS) fail("there is no such thing"); costs(price.now(price.THINGS + i)); const y = yard(who); if (y.things >> i & 1) fail("you have one already"); y.things |= 1 << i; keepYard(who); }
+/** For the town's goal, and half of it is experience, also of what goes over the goal. What it wants most counts twice. */
 export function give(x: StaticArray<u8>): void {
   free(); const who = caller(), t = town(), f = farmer(who); if (!t.goal) fail("the town needs nothing yet"); if (t.done) fail("the town has all it needs until tomorrow"); sky(); store(who); const n = handIn(x, 1, t.crop), y = yard(who); if (n < 2) fail("that's too little to do anything");
-  if (y.gaveWeek != t.week) { y.gaveWeek = t.week; y.gave = 0; t.givers++; } const counts = max(0, min(n, t.goal - t.given)); y.gave += n; t.given += n;
+  if (y.gaveWeek != t.week) { y.gaveWeek = t.week; y.gave = 0; t.givers++; } y.gave += n; t.given += n;
   marks();
-  const half = counts / 2; f.xp += half; f.points += half; if (half) tickets(who, f, half); keep(TOWN, hall!); keepYard(who); keepStore(who); keepFarmer(who);
+  const half = n / 2; f.xp += half; f.points += half; if (half) tickets(who, f, half); keep(TOWN, hall!); keepYard(who); keepStore(who); keepFarmer(who);
 }

@@ -12,7 +12,7 @@ import * as C from '../src/chain.js';
 import { b58decode, b58encode, newKey, sha256 } from '../src/crypto.js';
 import * as G from '../src/fronkonomy.js';
 
-const U = C.UNIT, src = path.dirname(fileURLToPath(new URL('../src/x', import.meta.url))), wasm = fs.readFileSync(new URL('../fronkonomy/fronkonomy.wasm', import.meta.url));
+const U = C.UNIT, POND = U / 10n, src = path.dirname(fileURLToPath(new URL('../src/x', import.meta.url))), wasm = fs.readFileSync(new URL('../fronkonomy/fronkonomy.wasm', import.meta.url));
 /** The old rules, word for word, except that they ask the same luck as the app does, and draw lots in the order people came. */
 async function oldRules() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fronk-old-')); fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
@@ -27,6 +27,9 @@ async function oldRules() {
   swap('battle.js', [[/luck = \(label, n\) =>[^\n]*;/, 'luck = (label, n) => draw(round, null, label === "pick" ? 20 : 21, n);'], [/mixes\.set\(key, range\(1, TILES\)[^\n]*?\)\); \}/, "mixes.set(key, order_(turn, monster === 'ice' ? 99 : monster - NEW, move)); }"], ["import { sha256 } from './crypto.js';", "import { scattered as order_ } from './fronkonomy.js';"]]);
   // What changed on purpose since: ten people share a season's pot, and the most lopsided matchups are a little less so. (The pool is for test/pit.test.js.)
   swap('battle.js', [['(b.field && Math.abs(better) === 2', '(Math.abs(better) === 2']]); swap('fishing.js', [['PODIUM = [50n, 30n, 20n]', 'PODIUM = [25n, 18n, 13n, 10n, 8n, 7n, 6n, 5n, 4n, 4n]'], ['leaders(chain, height, 3)', 'leaders(chain, height, 10)'], ['b[1] - a[1] || (a[0] < b[0] ? -1 : 1)', 'b[1] - a[1] || globalThis.tied(a[0], b[0])']]); swap('farm.js', [[/\(x\[0\] < y\[0\] \? -1 : 1\)\)\.slice\(0, 3\),/, 'globalThis.tied(x[0], y[0])).slice(0, 10),']]);
+  // In the Pond a cast costs 0.1, bait or not, and what it's worth is two fifths, with the very rarest as much less likely.
+  swap('play.js', [["must(amount === CAST_PRICE, 'wrong price for a cast');", "must(amount === (op.spot === 0 ? CAST_PRICE * 2n / 5n : CAST_PRICE), 'wrong price for a cast');"]]);
+  swap('fishing.js', [['luck(`mythic ${i}`, odds[i]) === 0', 'luck(`mythic ${i}`, spot === 0 ? odds[i] * 5 / 2 : odds[i]) === 0'], ['const { species, weight, worth, points } = got,', 'const { species, weight } = got, two = n => (spot === 0 ? Math.max(1, Math.floor(n * 2 / 5)) : n), worth = two(got.worth), points = two(got.points),']]);
   // Levels that are harder to reach, rods that take a level, and trophies of which only the biggest of a kind is kept as it is: also on purpose. The others have a number below zero, for their kind.
   swap('fishing.js', [["export const tankOf = (chain, address) => (chain.tanks.get(address) ?? '').split(' ').filter(Boolean).map(readFish);", `import { keepStore as keepStore_, store as store_ } from './farm.js';
 const NONE_ = '1'.repeat(32), plain_ = f => SPECIES[f.species].rarity >= 2 && SPECIES[f.species].rarity < 5 && !f.shiny;
@@ -131,7 +134,7 @@ function wish(both, k, r) {
   const kind = r.pick(['cast', 'cast', 'cast', 'move', 'move', 'rod', 'bait', 'givefish', 'release', 'farm', 'farm', 'farm', 'rent', 'cook', 'cook', 'feed', 'christen', 'sell', 'sell', 'unsell', 'buy', 'offer', 'offer', 'unoffer', 'accept', 'accept', 'bid', 'wear', 'post', 'post', 'tip', 'flag', 'paint', 'icon']);
   const field = r(5), crop = r(20) ? pick(W.CROPS.map((_, i) => i).filter(i => W.CROPS[i].level <= W.level(f.xp))) : r(8), dish = old.farmDay ? r.pick(old.farmDay.craves) : [0, 0];
   switch (kind) {
-    case 'cast': { const spot = odd ? r(5) : r(Math.min(5, a.rod)), bait = [0, 1, 2, 3][r(4)]; return { kind, block: h, spot, tile: r(25), wide: !!r(2), bait, amount: F.CAST_PRICE }; }
+    case 'cast': { const spot = odd ? r(5) : r(Math.min(5, a.rod)), bait = [0, 1, 2, 3][r(4)]; return { kind, block: h, spot, tile: r(25), wide: !!r(2), bait, amount: spot ? F.CAST_PRICE : F.CAST_PRICE * 2n / 5n }; }
     case 'move': { const b = old.battle; if (!b || B.drawing(b) !== null) return null; return { kind, turn: b.turn - (odd ? 1 : 0), monster: B.active(b, b.side).m, move: r(4), amount: B.movePrice(b) }; }
     case 'rod': return { kind, level: a.rod + 1 + (odd ? 1 : 0), amount: F.rodPrice(Math.min(5, a.rod)) || U };
     case 'bait': { const bait = r.pick([1, 3, 4, 5, 6, 7]), count = r.pick([1, 10, 100]); return { kind, bait, count, amount: F.BAITS[bait].price * BigInt(count) }; }
@@ -195,13 +198,14 @@ test('the board a page shows is the one the app uses', async () => {
 
 test('a crowd, the very first casts, and an app that overslept', () => {
   const w = world(180), { chain, folk } = w, casts = () => { const a = w.games().anglers; return folk.map(k => Number((a.get(k.address) ?? '0|0|0').split('|')[2])); };
-  w.go({ plays: folk.slice(0, 3).map(k => w.play(k, [1, 0, 12, 1, 0], U / 4n)) }); // (With next to nothing in the app it may not be able to wake yet. The casts still count once it can.)
-  fund(w, 60n); w.go({ ops: [w.call(folk[3], [9])] }); w.go(); assert.deepEqual(casts().slice(0, 4), [1, 1, 1, 0]);
-  for (let i = 0; i < 5; i++) { const { made } = w.go({ plays: folk.map(k => w.play(k, [1, 0, i, 1, 0], U / 4n)), secs: 400 }); assert.equal(failed(made).length, 0); for (let j = 0; j < 12 && w.games().waiting_.length; j++) assert.equal(failed(w.go().made).length, 0); }
-  assert.ok(casts().every((n, i) => n === (i < 3 ? 6 : 5)), 'nobody’s cast got lost');
+  // With next to nothing in the app, a cast for 0.1 doesn't pay for what it has to remember, so it's refused and comes back.
+  const first = w.go({ plays: folk.slice(0, 3).map(k => w.play(k, [1, 0, 12, 1, 0], POND)) }); assert.ok(failed(first.made).length === 3 && failed(first.made).every(x => /short of FRONK/.test(x.why)));
+  fund(w, 60n); w.go({ ops: [w.call(folk[3], [9])] }); w.go(); assert.deepEqual(casts().slice(0, 4), [0, 0, 0, 0]);
+  for (let i = 0; i < 5; i++) { const { made } = w.go({ plays: folk.map(k => w.play(k, [1, 0, i, 1, 0], POND)), secs: 400 }); assert.equal(failed(made).length, 0); for (let j = 0; j < 12 && w.games().waiting_.length; j++) assert.equal(failed(w.go().made).length, 0); }
+  assert.ok(casts().every(n => n === 5), 'nobody’s cast got lost');
   // And with everybody's tank as full as it gets.
   const one = Buffer.alloc(54); one[4] = 3; one.writeInt32LE(900, 5); for (const [j, k] of folk.entries()) for (let s = 0; s < 3; s++) { const n = s < 2 ? 18 : 14, sheet = Buffer.alloc(2 + n * 54); sheet.writeUInt16LE(n); for (let i = 0; i < n; i++) { one.writeInt32LE(100_000 + j * 100 + s * 18 + i); b58decode(k.address).copy(one, 13); one.copy(sheet, 2 + i * 54); } chain.appData.set(`1:${Buffer.concat([Buffer.from('t'), b58decode(k.address), Buffer.from([s])]).toString('hex')}`, sheet.toString('hex')); }
-  fund(w, 300n); let longest = 0; w.go({ plays: folk.map(k => w.play(k, [1, 0, 7, 1, 0], U / 4n)), secs: 400, lode: '9' }); for (let j = 0; j < 40 && w.games().waiting_.length; j++) { const { made } = w.go({ lode: '9' }); assert.equal(failed(made).length, 0, JSON.stringify(failed(made))); longest = Math.max(longest, made.events.find(e => e.type === 'app woke').steps); } assert.equal(w.games().waiting_.length, 0); assert.ok(longest < A.CALL_STEPS);
+  fund(w, 300n); let longest = 0; w.go({ plays: folk.map(k => w.play(k, [1, 0, 7, 1, 0], POND)), secs: 400, lode: '9' }); for (let j = 0; j < 40 && w.games().waiting_.length; j++) { const { made } = w.go({ lode: '9' }); assert.equal(failed(made).length, 0, JSON.stringify(failed(made))); longest = Math.max(longest, made.events.find(e => e.type === 'app woke').steps); } assert.equal(w.games().waiting_.length, 0); assert.ok(longest < A.CALL_STEPS);
   // Free things wait until the app has something to pay for them with, and it never spends what keeps it awake.
   const y = world(3), [a] = y.folk; assert.match(failed(y.go({ ops: [y.call(a, [44, 0])] }).made)[0].why, /FRONK/); fund(y); assert.equal(failed(y.go({ ops: [y.call(a, [44, 0])] }).made).length, 0);
   // Something stopped it from waking. Anybody can wake it again, and Fronk is as hungry as he should be.
@@ -217,32 +221,32 @@ test('the forum forgets after a month, and lockers can cover something', () => {
 });
 
 test('casts in a row: signed once, the same catches and the same FRONK as one by one', () => {
-  const RUN = n => { const b = Buffer.from([6, 0, 7, 1, 0, 0, 0]); b.writeUInt16LE(n, 5); return b; }, price = n => (U / 4n + C.FEE) * BigInt(n) - C.FEE, runsPot = w => Buffer.from(w.chain.appData.get(`1:${Buffer.from('P').toString('hex')}`), 'hex').readBigInt64LE(56);
+  const RUN = n => { const b = Buffer.from([6, 0, 7, 1, 0, 0, 0]); b.writeUInt16LE(n, 5); return b; }, price = n => (POND + C.FEE) * BigInt(n) - C.FEE, runsPot = w => Buffer.from(w.chain.appData.get(`1:${Buffer.from('P').toString('hex')}`), 'hex').readBigInt64LE(56);
   const w = world(6), [a, b, c, d, e, f] = w.folk; fund(w, 300n); w.go({ ops: [w.call(a, [9])] }); w.go(); const had = new Map(w.folk.map(k => [k.address, w.has(k)])), spent = k => had.get(k.address) - w.has(k);
   const why = (k, data, amount = 0n) => { const { made } = w.go({ plays: [w.play(k, data, amount)] }); return failed(made)[0]?.why; };
   assert.match(why(f, RUN(1), price(1)), /2 to 300/); assert.match(why(f, RUN(301), price(301)), /2 to 300/); assert.match(why(f, RUN(5), price(5) - 1n), /price/); assert.match(why(f, [6, 1, 7, 1, 0, 5, 0], price(5)), /better rod/); assert.match(why(f, [7]), /no casts to come/); assert.match(why(f, [6, 0, 25, 1, 0, 5, 0], price(5)), /not a way/);
   for (const k of w.folk) had.set(k.address, w.has(k));
   // a signs once and b casts by hand, 12 times.
   const caught = new Map(w.folk.map(k => [k.address, 0])), look = made => { for (const x of G.eventsOf(made.events.flatMap(x => x.logs ?? []), {})) if (x.type === 'fish') caught.set(x.address, caught.get(x.address) + 1); };
-  look(w.go({ plays: [w.play(a, RUN(12), price(12)), w.play(b, [1, 0, 7, 1, 0], U / 4n)] }).made); assert.equal(caught.get(a.address), 1, 'the first one counts at once');
-  assert.match(why(a, [1, 0, 7, 1, 0], U / 4n), /one line/); assert.match(why(a, RUN(3), price(3)), /one line/); caught.set(a.address, 3); had.set(a.address, had.get(a.address) - 2n * C.FEE);
-  for (let i = 0; i < 9; i++) look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], U / 4n)] }).made); assert.equal(runsPot(w), 0n); w.go(); look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], U / 4n)] }).made); look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], U / 4n)] }).made);
+  look(w.go({ plays: [w.play(a, RUN(12), price(12)), w.play(b, [1, 0, 7, 1, 0], POND)] }).made); assert.equal(caught.get(a.address), 1, 'the first one counts at once');
+  assert.match(why(a, [1, 0, 7, 1, 0], POND), /one line/); assert.match(why(a, RUN(3), price(3)), /one line/); caught.set(a.address, 3); had.set(a.address, had.get(a.address) - 2n * C.FEE);
+  for (let i = 0; i < 9; i++) look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], POND)] }).made); assert.equal(runsPot(w), 0n); w.go(); look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], POND)] }).made); look(w.go({ plays: [w.play(b, [1, 0, 7, 1, 0], POND)] }).made);
   assert.equal(caught.get(a.address), 12); assert.equal(caught.get(b.address), 12); const casts = k => Number(w.games().anglers.get(k.address).split('|')[2]); assert.equal(casts(a), 12); assert.equal(casts(b), 12);
   assert.equal(spent(a), spent(b), 'and it costs the same');
   // Stopping gives back what wasn't used, wherever it is in the line. Bait runs out and the casts go on.
   w.go({ ops: [w.call(c, [3, 0, 2], U / 10n)] }); for (const k of w.folk) had.set(k.address, w.has(k));
   w.go({ plays: [w.play(c, [6, 0, 3, 0, 1, 50, 0], price(50)), w.play(d, RUN(300), price(300)), w.play(e, RUN(4), price(4))] }); w.go(); assert.equal(w.games().runs.size, 3); assert.equal(w.games().runs.get(d.address).left, 298);
-  assert.equal(failed(w.go({ ops: [w.call(c, [7])] }).made).length, 0); assert.equal(spent(c), (U / 4n + C.FEE) * 3n + C.FEE, 'three casts, and the fee for stopping'); assert.equal(w.games().anglers.get(c.address).split('|')[1].split(',')[1], '0');
-  assert.equal(w.games().runs.size, 2); w.go(); assert.deepEqual([...w.games().runs.keys()], [d.address]); w.go(); assert.equal(w.games().runs.get(d.address).left, 295); assert.equal(runsPot(w), (U / 4n + C.FEE) * 295n);
-  assert.equal(failed(w.go({ plays: [w.play(d, [7], 0n)] }).made).length, 0); assert.equal(runsPot(w), 0n); assert.equal(spent(d), (U / 4n + C.FEE) * 5n + C.FEE); assert.ok(![...w.chain.appData.keys()].some(k => k.startsWith('1:3d')), 'nothing is left behind');
+  assert.equal(failed(w.go({ ops: [w.call(c, [7])] }).made).length, 0); assert.equal(spent(c), (POND + C.FEE) * 3n + C.FEE, 'three casts, and the fee for stopping'); assert.equal(w.games().anglers.get(c.address).split('|')[1].split(',')[1], '0');
+  assert.equal(w.games().runs.size, 2); w.go(); assert.deepEqual([...w.games().runs.keys()], [d.address]); w.go(); assert.equal(w.games().runs.get(d.address).left, 295); assert.equal(runsPot(w), (POND + C.FEE) * 295n);
+  assert.equal(failed(w.go({ plays: [w.play(d, [7], 0n)] }).made).length, 0); assert.equal(runsPot(w), 0n); assert.equal(spent(d), (POND + C.FEE) * 5n + C.FEE); assert.ok(![...w.chain.appData.keys()].some(k => k.startsWith('1:3d')), 'nothing is left behind');
   // Stopped before ORE's round was over: nothing was cast, and all of it comes back.
   const g = w.has(f); w.go({ ops: [w.call(f, RUN(10), price(10))] }); w.go({ plays: [w.play(f, [7], 0n)] }); assert.equal(g - w.has(f), 2n * C.FEE); assert.equal(casts(f), 0);
 });
 
 test('casts in a row: a crowd takes turns, and nobody waits because of them', () => {
   const w = world(400), { folk } = w, n = 40; fund(w, 300n); w.go({ ops: [w.call(folk[0], [9])] }); w.go(); const b = Buffer.from([6, 0, 7, 1, 0, n, 0]), left = () => { const r = w.games().runs; return folk.slice(0, 390).map(k => r.get(k.address)?.left ?? 0); };
-  w.go({ plays: folk.slice(0, 390).map(k => w.play(k, b, (U / 4n + C.FEE) * BigInt(n) - C.FEE)), secs: 1500 }); let most = 0, blocks = 0;
-  for (; w.games().runs.size && blocks < 400; blocks++) { const one = blocks % 5 === 0 ? folk[390 + blocks % 10] : null, { made } = w.go({ plays: one ? [w.play(one, [1, 0, 7, 1, 0], U / 4n)] : [] }); assert.equal(failed(made).length, 0, JSON.stringify(failed(made))); most = Math.max(most, made.events.find(e => e.type === 'app woke').steps); assert.equal(w.games().waiting_.length, 0, 'one cast goes before all those in a row'); const l = left().filter(Boolean); if (l.length > 300) assert.ok(Math.max(...l) - Math.min(...l) <= 1, `everybody gets as many turns: ${Math.min(...l)} to ${Math.max(...l)}`); }
+  w.go({ plays: folk.slice(0, 390).map(k => w.play(k, b, (POND + C.FEE) * BigInt(n) - C.FEE)), secs: 1500 }); let most = 0, blocks = 0;
+  for (; w.games().runs.size && blocks < 400; blocks++) { const one = blocks % 5 === 0 ? folk[390 + blocks % 10] : null, { made } = w.go({ plays: one ? [w.play(one, [1, 0, 7, 1, 0], POND)] : [] }); assert.equal(failed(made).length, 0, JSON.stringify(failed(made))); most = Math.max(most, made.events.find(e => e.type === 'app woke').steps); assert.equal(w.games().waiting_.length, 0, 'one cast goes before all those in a row'); const l = left().filter(Boolean); if (l.length > 300) assert.ok(Math.max(...l) - Math.min(...l) <= 1, `everybody gets as many turns: ${Math.min(...l)} to ${Math.max(...l)}`); }
   assert.ok(most <= A.CALL_STEPS * (w.chain.stacked?.(1) ? 4 : 1), String(most)); const a = w.games().anglers; assert.ok(folk.slice(0, 390).every(k => Number(a.get(k.address).split('|')[2]) === n)); console.log(JSON.stringify({ people: 390, casts: 390 * n, blocks, most, each: Math.round(390 * n / blocks) }));
 });
 
@@ -252,14 +256,14 @@ test('the update: from the version the games moved into, with everything in it, 
   for (let i = 0; i < 30; i++) w.go({ plays: [a, b, c].map(k => w.play(k, [1, 0, i % 25, 1, 0], U / 4n)), ops: [w.call(a, [3, 0, 3], BigInt(3) * U / 20n)].slice(0, i === 0 ? 1 : 0) });
   let nonce = w.chain.nonces.get(a.address); w.go({ ops: A.piecesOf(wasm, { app: 1, open: true }).map(p => C.makeOp(a, { ...p, nonce: nonce++ }, w.chain.id, C.FEE, true)) }); assert.equal(A.readApp(w.chain, 1).at, w.chain.height + A.UPDATE_WAIT);
   while (w.chain.height < A.readApp(w.chain, 1).at - 2) w.go(); const before = JSON.stringify([...w.games().anglers]); w.go({ plays: [w.play(c, [1, 0, 7, 1, 0], U / 4n)] }); assert.ok(A.readApp(w.chain, 1).next); w.go(); assert.ok(!A.readApp(w.chain, 1).next); assert.notEqual(JSON.stringify([...w.games().anglers]), before);
-  assert.equal(w.view(ask).readInt32LE(0), 300); const { made } = w.go({ plays: [w.play(b, [6, 0, 7, 1, 0, 9, 0], (U / 4n + C.FEE) * 9n - C.FEE)] }); assert.equal(failed(made).length, 0); assert.equal(w.games().runs.get(b.address).left, 8); assert.equal(Number(w.games().anglers.get(b.address).split('|')[2]), 31);
-  assert.equal(failed(w.go({ plays: [w.play(a, [1, 0, 7, 1, 0], U / 4n)] }).made).length, 0);
+  assert.equal(w.view(ask).readInt32LE(0), 300); const { made } = w.go({ plays: [w.play(b, [6, 0, 7, 1, 0, 9, 0], (POND + C.FEE) * 9n - C.FEE)] }); assert.equal(failed(made).length, 0); assert.equal(w.games().runs.get(b.address).left, 8); assert.equal(Number(w.games().anglers.get(b.address).split('|')[2]), 31);
+  assert.equal(failed(w.go({ plays: [w.play(a, [1, 0, 7, 1, 0], POND)] }).made).length, 0);
 });
 test('far more casts than one block can hold, with the limits before and after STACK_FROM: the rest wait their turn and nothing ever fails', () => {
   for (const stackFrom of [1e9, 1]) {
     const w = world(1500, { stackFrom }), { folk } = w; fund(w, 300n); w.go({ ops: [w.call(folk[0], [9])] }); w.go(); const n = 5, b = Buffer.from([6, 0, 7, 1, 0, n, 0]); let most = 0, casts = 0, blocks = 0;
     const count = made => { assert.equal(failed(made).length, 0, JSON.stringify(failed(made))); const e = made.events.find(e => e.type === 'app woke'); most = Math.max(most, e.logs.length); casts = Math.max(casts, G.eventsOf(e.logs, {}).filter(x => x.type === 'fish').length); };
-    for (let k = 10; k < 1500; k += 300) count(w.go({ plays: folk.slice(k, k + 300).map(f => w.play(f, b, (U / 4n + C.FEE) * BigInt(n) - C.FEE)), secs: 1000 }).made);
+    for (let k = 10; k < 1500; k += 300) count(w.go({ plays: folk.slice(k, k + 300).map(f => w.play(f, b, (POND + C.FEE) * BigInt(n) - C.FEE)), secs: 1000 }).made);
     while (w.games().runs.size && blocks++ < 100) count(w.go().made); assert.equal(w.games().runs.size, 0); const a = w.games().anglers; assert.ok(folk.slice(10, 1500).every(k => Number(a.get(k.address).split('|')[2]) === n));
     console.log(JSON.stringify({ stackFrom, blocks, most, casts }));
   }

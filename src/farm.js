@@ -90,7 +90,7 @@ export const craved = (day, species, crops) => !!day && day.craves.some(([f, c])
 export const HAT_PARTS = { shape: ['top hat', 'beanie', 'cap', 'wizard hat', 'crown', 'cowboy hat', 'party hat', 'beret'], pattern: ['plain', 'striped', 'checked', 'dotted', 'halved'], color: ['red', 'gold', 'teal', 'navy', 'plum', 'cream', 'pink', 'moss', 'coal', 'sky'], charm: ['', 'a feather', 'a star', 'a flower'] };
 const TALL = [0, 5]; // only these can hold a feather
 export const LEAST_BID = UNIT;
-export const leastBid = a => (a.by ? a.bid + (a.bid * 5n + 99n) / 100n : LEAST_BID);
+export const leastBid = (a, first = LEAST_BID) => (a.by ? a.bid + (a.bid * 5n + 99n) / 100n : first);
 export function hatName(look) {
   const [shape, pattern, a, b, t, charm] = look.split('.').map(Number), P = HAT_PARTS;
   const text = `${pattern ? `${P.color[a]} and ${P.color[b]}, ${P.pattern[pattern]}` : P.color[a]} ${P.shape[shape]} with a ${P.color[t]} trim${charm ? ` and ${P.charm[charm]}` : ''}`;
@@ -114,7 +114,7 @@ const keepHat = (chain, no, h) => chain.wardrobe.set(String(no), [h.look, h.owne
 
 // ---------------------------------------------------------------- the market
 export const GOODS = ['fish', 'golden crop', 'hat', 'egg', 'batch'], MARKET_FEE = 5n, LEAST_PRICE = UNIT / 100n, MOST_PRICE = 10_000_000n * UNIT, STALLS = 20;
-export const cut = price => price * MARKET_FEE / 100n;
+export const cut = (price, percent = MARKET_FEE) => price * percent / 100n;
 /** number -> "kind of goods|the goods|price|seller|block". Goods are out of the seller's hands as long as they're here. */
 export const readStall = v => { const [what, item, price, seller, block] = v.split('|'); return { what: Number(what), item, price: BigInt(price), seller, block: Number(block) }; };
 const parseFish = readFish;
@@ -132,8 +132,8 @@ export const OFFERS = 10, OFFER_LIFE = 3 * DAY;
 export const leastOffer = price => (price / 2n > LEAST_PRICE ? price / 2n : LEAST_PRICE);
 /** The price somebody had in mind, from that with 5% on top. */
 export const offerPrice = amount => { let p = amount * 100n / (100n + MARKET_FEE); while (p + cut(p) < amount) p++; return p; };
-export const held = o => o.price + cut(o.price);
-export const readOffer = ([key, v]) => { const [listing, by] = key.split(':'), [price, block] = v.split('|'); return { listing: Number(listing), by, price: BigInt(price), block: Number(block) }; };
+export const held = o => o.price + cut(o.price, o.cut);
+export const readOffer = ([key, v]) => { const [listing, by] = key.split(':'), [price, block, cut] = v.split('|'); return { listing: Number(listing), by, price: BigInt(price), block: Number(block), ...(cut && { cut: BigInt(cut) }) }; };
 export const bestFirst = (a, b) => (a.price > b.price ? -1 : a.price < b.price ? 1 : a.block - b.block || (a.by < b.by ? -1 : 1));
 export const allOffers = chain => [...chain.tenders].map(readOffer);
 /** What people offer for one listing, the best first. */

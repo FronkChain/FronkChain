@@ -52,6 +52,8 @@ export const APPS_FROM = 5200;
 // From this block: the fingerprints of long lists are taken shelf by shelf, so that a copy of the whole ledger can be passed on and checked
 // in parts (see copies.js), and full copies no longer hold up the small updates. (New chains start this way.)
 export const STACK_FROM = 7400;
+/** From this block, posts may be as large as Solana allows since it raised that to 4,096 bytes: blocks that hold more, apps in larger pieces, and checkpoints in fewer. */
+export const BIG_FROM = 11_461;
 /** Since LEAN_FROM moves and casts close this many seconds before ORE does. FRONK's posts and ORE's rounds may go by two networks' clocks, and those can differ a little. */
 export const MOVE_SAFE = 8;
 /** These kinds of action came with LEAN_FROM. */
@@ -100,7 +102,7 @@ const canonical = v => Array.isArray(v) ? `[${v.map(canonical).join()}]`
 /** A chain with nothing built in but its own rules. Everything else is an app, and nobody starts with any FRONK. */
 export const newGenesis = x => ({ ...makeGenesis(x), games: false, appsFrom: 1, grant: '0' });
 export const makeGenesis = ({ founder, startRound, oreNetwork, postNetwork, timing = TIMING }) =>
-  ({ chain: 'FronkChain', version: 2, founder, startRound: String(startRound), oreNetwork, postNetwork, timing, agreeFrom: 1, linkFrom: 1, playFrom: 1, fightFrom: 1, fishFrom: 1, refishFrom: 1, refightFrom: 1, leanFrom: 1, stackFrom: 1 });
+  ({ chain: 'FronkChain', version: 2, founder, startRound: String(startRound), oreNetwork, postNetwork, timing, agreeFrom: 1, linkFrom: 1, playFrom: 1, fightFrom: 1, fishFrom: 1, refishFrom: 1, refightFrom: 1, leanFrom: 1, stackFrom: 1, bigFrom: 1 });
 export const chainId = genesis => b58encode(sha256(canonical(genesis)));
 /** An address nobody holds the key to. Posts mention it so nodes can find them. */
 export const inboxAddress = id => b58encode(sha256(`fronkchain-inbox:${id}`));
@@ -224,7 +226,8 @@ export const shareText = (n, id) => `FronkChain copy\nChain: ${id}\nBlock: ${n.h
 export const swiftText = (b, id, exact) => `FronkChain block\nChain: ${id}\nRound: ${b.round}\nPart: ${b.part + 1} of ${b.parts}\n${exact ? `Holds: ${b.ops.length} and ${b.refs.length}\n` : ''}Contents: ${sha256(...b.ops.map(op => encodeOp(op, exact)), Buffer.from(b.refs.join(''), 'hex')).toString('hex')}`;
 export const opId = op => sha256(encodeOp(op)).subarray(0, 8).toString('hex');
 /** `posted` holds the ids of transfers already on Solana. */
-export function makeSwiftBlocks(key, round, ops, posted, id, exact = false) {
+export function makeSwiftBlocks(key, round, ops, posted, id, exact = false, room = MAX_POST_BYTES) {
+  const most = room - (room > MAX_POST_BYTES ? 112 : 110);
   const parts = [{ ops: [], refs: [] }];
   let size = 0;
   /**
@@ -235,9 +238,9 @@ export function makeSwiftBlocks(key, round, ops, posted, id, exact = false) {
   const relabels = list => { let sum = 0; return !exact && [...list].reverse().some(op => (sum += encodeOp(op).length) % 8 === 0); };
   for (const op of ops) {
     const ref = opId(op), whole = !posted.has(ref), n = whole ? encodeOp(op).length : 8;
-    if (whole && n > MAX_POST_BYTES - 110) continue; // too long to go in whole: it can as soon as it's on Solana by itself
+    if (whole && n > most) continue; // too long to go in whole: it can as soon as it's on Solana by itself
     if (whole && relabels([op])) continue; // it can go in as soon as it's visible on Solana by itself
-    if (size + n > MAX_POST_BYTES - 110 || (whole && relabels([...parts.at(-1).ops, op]))) {
+    if (size + n > most || (whole && relabels([...parts.at(-1).ops, op]))) {
       if (parts.length === SWIFT_PARTS) break;
       parts.push({ ops: [], refs: [] }); size = 0;
     }
@@ -245,7 +248,7 @@ export function makeSwiftBlocks(key, round, ops, posted, id, exact = false) {
     size += n;
   }
   return parts.map((p, part) => {
-    const b = { type: 'block', round: String(round), part, parts: parts.length, by: key.address, ...p };
+    const b = { type: 'block', round: String(round), part, parts: parts.length, by: key.address, ...p, ...((p.ops.length > 255 || p.refs.length > 255 || room > MAX_POST_BYTES) && { big: true }) };
     return { ...b, sig: sign(key.seed, swiftText(b, id, exact)) };
   });
 }
@@ -342,7 +345,7 @@ export function encodePost(p) {
       ...(p.parent ? [Buffer.from(p.parent, 'hex')] : []), b58decode(p.by), b58decode(p.sig)]).toString('base64');
   }
   if (p.type === 'block' && p.parts) {
-    return Buffer.concat([Buffer.from('FN'), int(p.round, 8), Buffer.from([p.part, p.parts]), b58decode(p.by), Buffer.from([p.ops.length, p.refs.length]),
+    return Buffer.concat([Buffer.from(p.big ? 'FZ' : 'FN'), int(p.round, 8), Buffer.from([p.part, p.parts]), b58decode(p.by), p.big ? Buffer.concat([be(p.ops.length, 2), be(p.refs.length, 2)]) : Buffer.from([p.ops.length, p.refs.length]),
       ...p.ops.map(encodeOp), Buffer.from(p.refs.join(''), 'hex'), b58decode(p.sig)]).toString('base64');
   }
   if (p.type === 'bundle') return Buffer.concat([Buffer.from([0x46, 0x51, p.ops.length]), ...p.ops.map((op, i) => nextTo(op, p.ops[i - 1]))]).toString('base64'); // FQ
@@ -364,11 +367,12 @@ export function decodePost(text) {
       p = { type: 'block', round: r.u64().toString(), part: r.u8(), by: r.key() };
       p.ops = Array.from({ length: r.u8() }, () => r.op());
       p.sig = r.sig();
-    } else if (tag === 'FN') {
+    } else if (tag === 'FN' || tag === 'FZ') {
       p = { type: 'block', round: r.u64().toString(), part: r.u8(), parts: r.u8(), by: r.key() };
-      const ops = r.u8(), refs = r.u8();
+      const big = tag === 'FZ', ops = big ? r.take(2).readUInt16BE() : r.u8(), refs = big ? r.take(2).readUInt16BE() : r.u8(); if (ops * 80 + refs * 8 > buf.length) return null;
       p.ops = Array.from({ length: ops }, () => r.op());
       p.refs = Array.from({ length: refs }, () => r.take(8).toString('hex'));
+      if (big) p.big = true;
       p.sig = r.sig();
       if (!p.parts || p.parts > SWIFT_PARTS || p.part >= p.parts) return null;
     } else if (tag === 'FA') p = { type: 'agree', height: r.take(4).readUInt32BE(), by: r.key(), answer: r.take(32).toString('hex'), sig: r.sig() };
@@ -390,16 +394,17 @@ export function decodePost(text) {
     return p && r.at === buf.length ? p : null;
   } catch { return null; }
 }
-export const MAX_POST_BYTES = 705; // what fits in one Solana transaction
+export const MAX_POST_BYTES = 705; // what fits in one Solana transaction of the older kind
+export const BIG_POST_BYTES = 2868; // and of the larger one, with a little to spare
 const MOST_TOGETHER = 12;
 /** An action in a post with several: the sender is only there if it isn't the one before's. */
 function nextTo(op, before) { const b = encodeOp(op); return before?.from === op.from ? Buffer.concat([Buffer.from([b[0] | 128]), b.subarray(33)]) : b; }
 /** What a post holds: itself, or since STACK_FROM several actions that were sent together. Each has its own signature, and counts as if it had come alone. */
 export const unbundle = p => (p?.type === 'bundle' ? p.ops.map(op => ({ type: 'mail', op, together: true })) : [p]);
 /** Actions in as few posts as possible, in the same order. */
-export function together(ops) {
+export function together(ops, room = MAX_POST_BYTES) {
   const out = []; let size = 0;
-  for (const op of ops) { const last = out.at(-1), n = nextTo(op, last?.at(-1)).length; if (last && last.length < MOST_TOGETHER && size + n <= MAX_POST_BYTES) { last.push(op); size += n; } else { out.push([op]); size = 3 + encodeOp(op).length; } }
+  for (const op of ops) { const last = out.at(-1), n = nextTo(op, last?.at(-1)).length; if (last && last.length < MOST_TOGETHER && size + n <= room) { last.push(op); size += n; } else { out.push([op]); size = 3 + encodeOp(op).length; } }
   return out.map(l => encodePost(l.length > 1 ? { type: 'bundle', ops: l } : { type: 'mail', op: l[0] }));
 }
 /** Split transfers into as many signed posts as they need (always at least one). */
@@ -652,6 +657,10 @@ export class Chain {
   weak(address) { return !isAddress(address) || isWeak(address); }
   get stackFrom() { return this.genesis.stackFrom ?? STACK_FROM; }
   stacked(height) { return height >= this.stackFrom && this.apping(height); }
+  get bigFrom() { return this.genesis.bigFrom ?? BIG_FROM; }
+  big(height) { return height >= this.bigFrom && this.stacked(height); }
+  /** Bytes in one post of ours right now. */
+  get room() { return this.big(this.height + 1) ? BIG_POST_BYTES : MAX_POST_BYTES; }
   lean(height) { return height >= this.leanFrom && this.refighting(height); }
   get unlockRounds() { return this.linking(this.height + 1) ? UNLOCK_ROUNDS : 100; }
   /** Whether a node has FRONK locked and signed a checkpoint lately. */
@@ -936,6 +945,7 @@ export class Chain {
    */
   step(round, posts) {
     if (!this.stacked(this.height + 1)) posts = posts.filter(p => !p.together && p.op?.kind !== 'pause'); // versions before 0.17 can't read those
+    if (!this.big(this.height + 1)) posts = posts.filter(p => !p.big); // and versions before 0.18 can't read these
     must(BigInt(round.id) === this.nextRound, `expected ORE round ${this.nextRound}, got ${round.id}`);
     const { timing } = this.genesis;
     const { cut: deadline, made } = this.cutoff(round, posts), swift = this.swift(this.height + 1);
@@ -1147,7 +1157,7 @@ export class Chain {
   /** Posts that could still matter to a later round. */
   keep(posts) {
     const checks = new Set(this.checks.map(c => c.round)), votes = new Set(this.votes.map(v => v.height));
-    return posts.filter(p => (p.type === 'proof' ? false : p.type === 'block' ? BigInt(p.round) > BigInt(this.last.id) && BigInt(p.round) <= BigInt(this.last.id) + 5n // later ones can't be genuine yet
+    return posts.filter(p => (p.type === 'proof' ? false : p.type === 'block' ? BigInt(p.round) > BigInt(this.last.id) && BigInt(p.round) <= BigInt(this.last.id) + 5n && (!p.big || this.big(this.heightOf(p.round))) // later ones can't be genuine yet
       : p.type === 'mail' ? this.mailFrom !== null && ((!p.together && p.op.kind !== 'pause') || this.stacked(this.height + 1)) && p.time > this.mailFrom && p.time > this.usedUntil - MAIL_LIFE
       : p.type === 'check' ? BigInt(p.round) > BigInt(this.last.id) || checks.has(p.round)
       : p.type === 'shares' || p.type === 'owners' ? votes.has(p.height) && sharesAt(this, p.height)

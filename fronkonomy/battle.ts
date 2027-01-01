@@ -1,10 +1,11 @@
 // The endless battle between Red and Blue. The tile ORE lands on picks who comes in for a monster that fainted, and whether a move hits.
 // 25 monsters wait on the board, one on each tile, and the rest in a pool behind it. Whoever comes in to fight leaves a tile free,
 // and somebody from the pool takes it: the longer one has waited there, the likelier. Whoever faints goes to the back of the pool.
+import * as price from "./prices";
 import { caller, drop, FRONK, height, i32At, i64At, keep, lode, more, fail, name, number, put, put32, put64, read, sha256, square } from "../builders/lib/fronk";
 import { costs, DAILY, FIGHTS, fill, GROWERS, HARVEST, payFrom, pot, SEASONAL } from "./bank";
 import { add, farming, keepStore, SEED_AT, store } from "./farm";
-import { angler, BAIT, baits, keepAngler, MOST_BAIT, setBait } from "./fishing";
+import { angler, baits, keepAngler, MOST_BAIT, setBait } from "./fishing";
 import { CITY, good } from "./trip";
 import { luck, NOBODY } from "./luck";
 import { byte, int, same } from "./people";
@@ -67,7 +68,9 @@ export function knockouts(who: StaticArray<u8>): i32 { return i32At(read(name(11
 // ---------------------------------------------------------------- tiles: bit 0 to 24
 let real = 0, realOf = 0;                                          // the move that counts, and whose it is: a copycat does what the other one did last
 function really(move: i32): void { const b = battle(), x = on(b.side), foe = on(1 - b.side); real = move; realOf = x.m; if (mv(x.m, move, EFFECT) == T.E_COPY && foe.last >= 0) { const e = mv(foe.m, foe.last, EFFECT); if (e != T.E_COPY && e != T.E_UP) { real = foe.last; realOf = foe.m; } } }
-function usable(move: i32): bool { const x = on(battle().side), e = mv(x.m, move, EFFECT), stuck = extra(battle().side).stuck; if (stuck) return stuck - 1 == move; return x.jam != move && !(x.last == move && once(e)); }
+/** Without bullets Birbshot can't shoot: it can only reload, or tell everybody not to move. */
+function dry(s: i32, move: i32): bool { const m = on(s).m, e = mv(m, move, EFFECT); return mon(m, TRICK) == T.T_CLIP && !extra(s).clip && e != T.E_RELOAD && e != T.E_FREEZE; }
+function usable(move: i32): bool { const s = battle().side, x = on(s), e = mv(x.m, move, EFFECT), stuck = extra(s).stuck; if (dry(s, move)) return false; if (stuck && !dry(s, stuck - 1)) return stuck - 1 == move; return x.jam != move && !(x.last == move && once(e)); }
 /** Those can't be done twice running, so nobody can be made to. */
 function once(e: i32): bool { return e == T.E_SHELL || e == T.E_BUBBLE || e == T.E_BUBBLEPLAIN || e == T.E_UNDER || e == T.E_HEAL || e == T.E_COOL || e == T.E_POLISH || e == T.E_RAGE || e == T.E_WISH || e == T.E_AIM || e == T.E_KEEP || e == T.E_STUN || e == T.E_RELOAD; }
 /** The tiles in an order of their own for each turn, monster and move. Anybody can work it out beforehand: it isn't luck. */
@@ -126,6 +129,7 @@ function playTurn(move: i32, by: StaticArray<u8> | null, crowd: i32): void {
   const mate = e == T.E_FINISH && lit && foe.hp * 100 <= MATE * Dhp, whole = (e == T.E_OUT && lit) || mate; let power = lit ? hit : near ? (hit + miss) * 2 / 5 : miss; if (mate) note(MATED);
   // These two always hit, and ORE's tile says how hard: by its number, or by its column.
   if (e == T.E_NUMBER) power = 2 * (tile + 1); if (e == T.E_POPS) { power = 9 * (tile % 5 + 1); note(POPPED); }
+  const shot = y.clip > 0 && !whole && e != T.E_FREEZE && e != T.E_RELOAD; if (shot) y.clip--; // a miss uses a bullet too
   if (e == T.E_HEAL || e == T.E_DRINK || e == T.E_KEEP || e == T.E_RELOAD) { healed = heal(side, part(Ahp, power)); if (e == T.E_RELOAD) { y.clip = 3; note(RELOADED); } }
   else if (e == T.E_LEVEL && lit) {                               // both end up with the same share of their health
     const mine = x.hp * 1000 / Ahp, theirs = foe.hp * 1000 / Dhp, v = (mine + theirs) / 2, a = max(1, Ahp * v / 1000), d = max(1, Dhp * v / 1000);
@@ -142,7 +146,7 @@ function playTurn(move: i32, by: StaticArray<u8> | null, crowd: i32): void {
     if (At == T.T_FOLD && y.sharp) n = part(n, SHARP);
     if (At == T.T_ALARM && y.beat == 3) { n = part(n, RINGS); note(RINGING); }
     if (At == T.T_LINKS) n = part(n, 100 + LINK * y.links);
-    if (y.clip && !whole) { n = part(n, BULLET); y.clip--; }
+    if (shot) n = part(n, BULLET);
     if (e == T.E_WISH) n = part(n, 40 + 28 * y.candles);
     if (e == T.E_SPICY && foe.burn) { n = part(n, HOTTER); note(HOT_BURN); }
     if (y.teeth && !whole) n = part(n, 100 - TOOTH * y.teeth);
@@ -200,7 +204,7 @@ function playTurn(move: i32, by: StaticArray<u8> | null, crowd: i32): void {
   if (e == T.E_SEED && sticks(other)) { z.seed = 1; note(SEEDED); }
   if (e == T.E_NUMB && sticks(other)) { z.numb = 3; note(NUMBED); }
   if (e == T.E_PULL && z.teeth < 3 && sticks(other)) { z.teeth++; note(PULLED); }
-  if (e == T.E_ENCORE && foe.last >= 0 && foe.jam != foe.last && !once(mv(fm, foe.last, EFFECT))) { z.stuck = foe.last + 1; note(ENCORE); }
+  if (e == T.E_ENCORE && foe.last >= 0 && foe.jam != foe.last && !dry(1 - side, foe.last) && !once(mv(fm, foe.last, EFFECT))) { z.stuck = foe.last + 1; note(ENCORE); }
   if (e == T.E_STUN && lit) { foe.sleep = 1; note(LOADING); }
   if (e == T.E_RETURN && (x.burn || x.holes || x.pollen || y.seed || y.numb || y.teeth)) {
     if (sticks(other)) { foe.burn |= x.burn; foe.holes = max(foe.holes, x.holes); foe.pollen = max(foe.pollen, x.pollen); z.seed |= y.seed; z.numb = max(z.numb, y.numb); z.teeth = max(z.teeth, y.teeth); note(RETURNED); }
@@ -237,7 +241,7 @@ function drawOne(side: i32): void {
 // The day's pot: 30% of every move, and each move is a ticket. "*" says how many there are, since when there's been a pot, and who won the last
 // one, how much, out of how many, and when. "*" with a number is who holds that ticket. The next day writes over them.
 const POT = name(42), POT_SIZE = 60;
-function ticket(who: StaticArray<u8>): void { const p = read(POT, POT_SIZE), n = i32At(p, 0), many = good() == CITY ? 2 : 1; for (let i = 0; i < many; i++) keep(number(42, n + i), who); put32(p, 0, n + many); keep(POT, p); fill(FIGHTS, FRONK * 30 / 100); }
+function ticket(who: StaticArray<u8>): void { const p = read(POT, POT_SIZE), n = i32At(p, 0), many = good() == CITY ? 2 : 1; for (let i = 0; i < many; i++) keep(number(42, n + i), who); put32(p, 0, n + many); keep(POT, p); fill(FIGHTS, price.percent(price.now(price.TURN), price.BATTLE)); }
 /** At midnight. Without any tickets it waits for the next day. */
 export function battleDayOver(): void {
   const p = read(POT, POT_SIZE), n = i32At(p, 0); if (!n || pot(FIGHTS) <= 0) return;
@@ -248,7 +252,7 @@ export function battleDayOver(): void {
 }
 /** The turn, the monster (so that nobody plays for one that's gone), and one of its four moves. */
 export function move(x: StaticArray<u8>): void {
-  costs(FRONK); const b = battle(), who = caller(), n = byte(x, 6); if (int(x, 1) != b.turn) fail("that turn is over"); if (drawing() >= 0) fail("ORE is picking the next monster");
+  costs(price.now(price.TURN)); const b = battle(), who = caller(), n = byte(x, 6); if (int(x, 1) != b.turn) fail("that turn is over"); if (drawing() >= 0) fail("ORE is picking the next monster");
   fighter(who); if (i32At(me, 12) - 1 != b.side) fail("it's the other side's turn"); if (i32(x[5]) != on(b.side).m || n > 3) fail("that monster isn't fighting"); if (!usable(n)) fail("that move can't be used this turn");
   if (i32At(me, 8) == b.turn) fail("you already picked a move this turn"); if (b.moves >= CROWD) fail("too many people this turn");
   put32(me, 8, b.turn); put32(me, 0, i32At(me, 0) + 1); keep(name(110, who), me);
@@ -260,16 +264,18 @@ function strikes(m: i32, i: i32): bool { const e = mv(m, i, EFFECT); return e !=
 export function fight(): void {
   const b = battle(), missing = drawing(); if (missing >= 0) { drawOne(missing); return; }
   const crowd = b.moves, turn = b.turn; if (!crowd && height() - b.since < WAIT) return;
-  if (!crowd) { let can = 0; const m = on(b.side).m; for (let i = 0; i < 4; i++) if (mv(m, i, HIT) && strikes(m, i)) can++; let k = i32(luck(NOBODY, 21, can)); for (let i = 0; i < 4; i++) if (mv(m, i, HIT) && strikes(m, i) && k-- == 0) { playTurn(i, null, 0); break; } return; }
+  if (!crowd) { let can = 0; const m = on(b.side).m; if (mon(m, TRICK) == T.T_CLIP && !extra(b.side).clip) for (let i = 0; i < 4; i++) if (mv(m, i, EFFECT) == T.E_RELOAD && usable(i)) { playTurn(i, null, 0); return; } for (let i = 0; i < 4; i++) if (mv(m, i, HIT) && strikes(m, i)) can++; let k = i32(luck(NOBODY, 21, can)); for (let i = 0; i < 4; i++) if (mv(m, i, HIT) && strikes(m, i) && k-- == 0) { playTurn(i, null, 0); break; } return; }
   const p = read(number(118, i32(luck(NOBODY, 20, crowd))), 33), by = new StaticArray<u8>(32), side = b.side; memory.copy(changetype<usize>(by), changetype<usize>(p), 32);
   playTurn(i32(p[32]), by, crowd); if (fell >> (1 - side) & 1) { fighter(by); put32(me, 4, i32At(me, 4) + 1); keep(name(110, by), me); }
   // Now and then a move turns up bait or seeds, paid for out of that move's own FRONK.
   for (let i = 0; i < crowd; i++) { const key = number(118, i), q = read(key, 33), who = new StaticArray<u8>(32); memory.copy(changetype<usize>(who), changetype<usize>(q), 32); drop(key); if (more(2000000) && luck(who, 22, 10) == 0) find(who); }
 }
+/** Into the pots, as if it had been bought. Never more than what that move brought in and the battle's own pot left over. */
+function pays(n: i64, day: i32, season: i32): void { n = min(n, price.now(price.TURN) * (95 - price.now(price.BATTLE)) / (price.now(price.DAY) + price.now(price.SEASON))); fill(day, price.percent(n, price.DAY)); fill(season, price.percent(n, price.SEASON)); }
 function find(who: StaticArray<u8>): void {
   const roll = i32(luck(who, 23, 100));
-  if (roll >= 60) { const lv = farming(who); let can = 0; while (can < 8 && T.CROP[can * 3] <= lv) can++; const c = i32(luck(who, 24, can)), price: i64 = T.CROP[c * 3 + 2]; store(who); add(SEED_AT + c, 1); keepStore(who); fill(HARVEST, price * 35 / 100); fill(GROWERS, price * 15 / 100); say(32); sWho(who); s8(100 + c); return; }
-  const i = roll < 30 ? 0 : 1 + i32(luck(who, 24, 5)), a = angler(who), price: i64 = BAIT * max(i, 1); if (baits(a, i) >= MOST_BAIT) return; setBait(a, i, baits(a, i) + 1); keepAngler(who); fill(DAILY, price * 35 / 100); fill(SEASONAL, price * 15 / 100); say(32); sWho(who); s8(i);
+  if (roll >= 60) { const lv = farming(who); let can = 0; while (can < 8 && T.CROP[can * 3] <= lv) can++; const c = i32(luck(who, 24, can)); store(who); add(SEED_AT + c, 1); keepStore(who); pays(price.now(price.SEEDS + c), HARVEST, GROWERS); say(32); sWho(who); s8(100 + c); return; }
+  const i = roll < 30 ? 0 : 1 + i32(luck(who, 24, 5)), a = angler(who); if (baits(a, i) >= MOST_BAIT) return; setBait(a, i, baits(a, i) + 1); keepAngler(who); pays(price.now(price.BAIT) * max(i, 1), DAILY, SEASONAL); say(32); sWho(who); s8(i);
 }
 /** Fronk's blessing, for the team of whoever cooked. */
 export function canBless(who: StaticArray<u8>): bool { fighter(who); return page != null && two(BLESS, i32At(me, 12) - 1) <= 0; }

@@ -7,7 +7,7 @@
 // Meanwhile the updates go on: each thousandth block's holds what changed since the thousandth before it, and so on down.
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
-import { agreeValid, Book, Chain, decodePost, encodePost, groupOf, LONG, PER_SHELF, SHELVES, shareText } from './chain.js';
+import { agreeValid, Book, Chain, decodePost, encodePost, groupOf, LONG, MAX_POST_BYTES, PER_SHELF, SHELVES, shareText } from './chain.js';
 import { levelAddress, load, packPiece, pieceText, rest, tally, unpacked, fits, listFits, STRANGERS } from './checkpoint.js';
 import { b58encode, sha256, sign, verify } from './crypto.js';
 import { MAPS, SMALL } from './lists.js';
@@ -83,9 +83,9 @@ export function fill(cover, shelves) {
 }
 
 // ---------------------------------------------------------------- posting
-const SIZE = 600;
 /** The posts that make up one shelf or the cover: its pieces, and last of all a note saying what they are. */
-export function toPosts(key, id, height, no, bytes) {
+export function toPosts(key, id, height, no, bytes, room = MAX_POST_BYTES) {
+  const SIZE = room - 105;
   const hash = sha256(bytes), count = Math.ceil(bytes.length / SIZE); if (count > 65_535) throw new Error('A shelf has got too big');
   const n = { type: 'share', height, no, count, hash: hash.toString('hex'), by: key.address };
   return [...Array.from({ length: count }, (_, i) => packPiece(key, hash, i, bytes.subarray(i * SIZE, (i + 1) * SIZE))), encodePost({ ...n, sig: sign(key.seed, shareText(n, id)) })];

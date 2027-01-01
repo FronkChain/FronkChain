@@ -1,6 +1,7 @@
-// Profile pictures: somebody's Hard Hat from ORE Party. The games only remember which number a person picked. Whether they really
-// hold it, every node looks up on Solana by itself, again and again, so a picture is gone for everybody soon after its hat is sold.
+// Profile pictures: somebody's Hard Hat from ORE Party, or their hog from the Hogshaft collection. The games only remember which number a person picked. Whether they really
+// hold it, every node looks up on Solana by itself, again and again, so a picture is gone for everybody soon after its hat or hog is sold.
 // It's only about looks: nothing on the chain depends on it.
+import fs from 'node:fs';
 import { b58decode, b58encode, isWeak, onCurve } from './crypto.js';
 import { PARTY_PROGRAM } from './shares.js';
 
@@ -11,12 +12,17 @@ const at = (b, i) => b58encode(b.subarray(i, i + 32)), bytes = x => Buffer.from(
 /** One hat's record in ORE Party's program: who has it, and its number. An NFT that only says it's a Hard Hat has no such record. */
 const hatOf = b => (b.length >= 68 && at(b, 0) === HATS_PARTY ? { no: b.readUInt32LE(64), of: at(b, 32) } : null);
 
+/** Hogs have their number plus this in the games, where a Hard Hat has just its own. */
+export const HOGS = 900_000, hogOf = no => (no > HOGS && no <= HOGS + 99_999 ? no - HOGS : 0), faceName = no => (hogOf(no) ? `Hogshaft #${hogOf(no)}` : `Hard Hat #${no}`);
+/** Each hog's address on Solana, by its number. Those never change, so they came along, 32 bytes each, and nobody can pass off anything else as one. */
+export const hogList = (file = new URL('./hogs.bin', import.meta.url)) => { let b; try { b = fs.readFileSync(file); } catch { return new Map(); } const out = new Map(); for (let i = 0; i + 32 <= b.length; i += 32) { const a = b.subarray(i, i + 32); if (a.some(Boolean)) out.set(HOGS + i / 32 + 1, b58encode(a)); } return out; };
+
 export class Faces {
   /** `call` asks Solana. */
-  constructor({ call, now = () => Date.now() }) { Object.assign(this, { call, now, records: new Map(), held: new Map(), all_: null }); } // records: number -> its account; held: number -> { owner, at }
+  constructor({ call, now = () => Date.now(), hogs = hogList() }) { Object.assign(this, { call, now, hogs, herd: null, records: new Map(), held: new Map(), all_: null }); } // records: number -> its account; held: number -> { owner, at }
   async accounts(list) {
     const out = [];
-    for (let i = 0; i < list.length; i += 100) { const part = list.slice(i, i + 100), r = await this.call('getMultipleAccounts', [part, { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 68 } }]); if (r?.value?.length !== part.length) throw new Error('The Solana server gave no answer about Hard Hats'); out.push(...r.value); }
+    for (let i = 0; i < list.length; i += 100) { const part = list.slice(i, i + 100), r = await this.call('getMultipleAccounts', [part, { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 68 } }]); if (r?.value?.length !== part.length) throw new Error('The Solana server gave no answer about these pictures'); out.push(...r.value); }
     return out;
   }
   /** Follows each one, through the NFT it became or another share, to the wallet at the end. Null where there is none. */
@@ -46,11 +52,21 @@ export class Faces {
   }
   /** Looks up again who has these. Two small questions, however many there are (up to a hundred). */
   async look(numbers) {
-    numbers = [...new Set(numbers)]; if (!numbers.length) return;
+    numbers = [...new Set(numbers)]; const hogs = numbers.filter(hogOf); numbers = numbers.filter(n => !hogOf(n));
+    if (hogs.length) { const real = hogs.filter(n => this.hogs.has(n)), ends = await this.ends(real.map(n => this.hogs.get(n))), at = this.now(); for (const n of hogs) this.held.set(n, { owner: ends.get(this.hogs.get(n)) ?? null, at }); }
+    if (!numbers.length) return;
     if (numbers.some(n => !this.records.has(n) && !(this.now() - (this.held.get(n)?.at ?? 0) < 3_600_000))) { await this.everyone(); for (const n of numbers) if (!this.records.has(n)) this.held.set(n, { owner: null, at: this.now() }); return; } // new to us
     const known = numbers.filter(n => this.records.has(n)), got = await this.accounts(known.map(n => this.records.get(n))), now = this.now();
     const hats = known.map((n, i) => { const h = got[i]?.owner === PARTY_PROGRAM ? hatOf(bytes(got[i])) : null; return [n, h?.no === n ? h.of : null]; }), ends = await this.ends(hats.map(x => x[1]).filter(Boolean));
     for (const [n, of] of hats) this.held.set(n, { owner: of && ends.get(of), at: now });
+  }
+  /** The hogs these wallets have. That takes a look at all of them, a hundred at a time, so what came out is good for a few minutes. */
+  async hogsOf(wallets) {
+    if (!this.hogs.size) return []; if (!this.herd || this.now() - this.herd.at > LOOK) {
+      const entry = { at: this.now() }, all = [...this.hogs]; entry.got = this.accounts(all.map(x => x[1])).then(l => l.map((x, i) => { const b = bytes(x); return [all[i][0], x?.owner === CORE_PROGRAM && b[0] === 1 && b.length >= 33 ? at(b, 1) : null]; }));
+      this.herd = entry; entry.got.catch(() => { if (this.herd === entry) this.herd = null; });
+    }
+    const mine = (await this.herd.got).filter(x => wallets.includes(x[1])).map(x => x[0]); if (mine.length) await this.look(mine.slice(0, 200)); return mine;
   }
   /** Whether one of these wallets has that hat: true, false, or null when nobody could tell lately. */
   has(no, wallets) { const h = this.held.get(no); return !h || this.now() - h.at > STALE ? null : !!h.owner && wallets.includes(h.owner); }

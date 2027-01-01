@@ -17,7 +17,7 @@ import { parse, text } from './notation.js';
 import { b58decode, b58encode, sha256, sign, verify } from './crypto.js';
 import { heldHere } from './farm.js';
 import { crowded, isSaved, reopen, saveNow, SPARSE } from './copies.js';
-import { agreeValid, Chain, decodePost, encodePost, MILESTONE, noticeText } from './chain.js';
+import { agreeValid, Chain, decodePost, encodePost, MAX_POST_BYTES, MILESTONE, noticeText } from './chain.js';
 
 export const EVERY = MILESTONE; // blocks between updates
 export const FULL_EVERY = 1000; // blocks between full copies
@@ -202,15 +202,22 @@ export function packPiece(key, hash, i, chunk) {
   return Buffer.concat([Buffer.from('FG'), hash.subarray(0, 8), u(i, 2), b58decode(sign(key.seed, pieceText(hash.subarray(0, 8), i, chunk))), chunk]).toString('base64');
 }
 
+/** Which of these people posted this piece of a checkpoint, if it is one. */
+export function posterOf(text, people) {
+  const b = Buffer.from(text || '', 'base64'); if (b.length <= 76 || b.subarray(0, 2).toString('latin1') !== 'FG') return null;
+  const words = pieceText(b.subarray(2, 10), b.readUInt16BE(10), b.subarray(76)), sig = b58encode(b.subarray(12, 76)); return people.find(a => verify(a, words, sig)) ?? null;
+}
+
 /**
  * Pieces first; the signed notice goes last, once all the pieces are safely posted.
  * With a `base` (the checkpoint before) this makes an update, without one a full copy.
  */
 export function pack(key, chain, cursor, base, places = 1) {
+  const more = chain.room - MAX_POST_BYTES;
   const bytes = base ? captureUpdate(base, chain, cursor) : capture(chain, cursor), hash = sha256(bytes);
   // Lean ones let their end ride along with the notice. Small updates then need no more than that one post, or one besides.
-  const tail = base && chain.lean(chain.height) ? bytes.subarray(-Math.min(bytes.length, TAIL - 25 * places)) : null, main = tail ? bytes.subarray(0, bytes.length - tail.length) : bytes;
-  const size = CHUNK - 25 * (places - 1), count = Math.ceil(main.length / size); // each more address takes room in a post
+  const tail = base && chain.lean(chain.height) ? bytes.subarray(-Math.min(bytes.length, TAIL + more - 25 * places)) : null, main = tail ? bytes.subarray(0, bytes.length - tail.length) : bytes;
+  const size = CHUNK + more - 25 * (places - 1), count = Math.ceil(main.length / size); // each more address takes room in a post
   if (count > MAX_CHUNKS) throw new Error('The ledger has outgrown this kind of checkpoint');
   const pieces = Array.from({ length: count }, (_, i) =>
     packPiece(key, hash, i, main.subarray(i * size, (i + 1) * size)));

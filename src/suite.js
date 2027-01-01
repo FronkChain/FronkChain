@@ -3,10 +3,13 @@
 import { STEPS_PRICE } from './apps.js';
 import { FEE } from './chain.js';
 import { CROPS, plotsIn } from './farm.js';
+import { priceAt, SEEDS } from './prices.js';
 import { dataFor, eventsOf, GAME_KINDS, NOW_KINDS, opFrom, readGames } from './fronkonomy.js';
 
 const made = new WeakMap(), shown = new WeakMap(), ops = new WeakMap(), NAMES = new Set(Object.keys(readGames({ appData: new Map() }, 0)));
 const found = new WeakMap();
+/** The prices as they were read last. A block that's shown for the first time long after a change needs those of its own day. */
+let lately = { prices: null };
 /** The app's number on this chain, or 0 if this chain has its games inside, or none yet. It's the first app that the chain's founder put there:
     anybody can put up an app, so going by the number alone would show people whichever came first. */
 export function suiteOf(chain) {
@@ -15,7 +18,7 @@ export function suiteOf(chain) {
   const no = Math.min(...[...chain.apps].filter(([, v]) => v.split('|')[1] === chain.genesis.founder).map(([n]) => Number(n))); found.set(chain, { size: chain.apps.size, count: chain.appCount, no: Number.isFinite(no) ? no : 0 }); return Number.isFinite(no) ? no : 0;
 }
 /** Everything it keeps, read once for each state of the ledger. */
-function games(chain, no) { const at = made.get(chain); if (at?.height === chain.height && at.count === chain.seen_) return at.games; const games = readGames(chain, no); made.set(chain, { height: chain.height, count: chain.seen_, games }); return games; }
+function games(chain, no) { const at = made.get(chain); if (at?.height === chain.height && at.count === chain.seen_) return at.games; const games = readGames(chain, no); lately = games; made.set(chain, { height: chain.height, count: chain.seen_, games }); return games; }
 /** A copy of the ledger in which nobody did anything to the app has the same games in it. With many players, reading them again takes a while. */
 export function sameGames(from, to) { const at = made.get(from); if (at?.height === from.height && at.count === from.seen_ && to.height === from.height) made.set(to, { height: to.height, count: to.seen_, games: at.games }); }
 /** What somebody sent the app, as the action the pages know. Anything else stays as it is. */
@@ -28,8 +31,8 @@ export function seen(op, no) {
  * What really went into the ground. A planting also names the crops that may get ripe on the way, paid ahead, and the app gives
  * back what it didn't need. `planted` is null if only free seeds were used, because then it can't be told from the price.
  */
-function sown(op, back) {
-  const price = CROPS[op.crop]?.price; if (!price) return op;
+function sown(op, back, height) {
+  if (!CROPS[op.crop]) return op; const price = priceAt(lately, SEEDS + op.crop, height ?? op.block ?? 1e9);
   const free = plotsIn(op.mask).length - Number(op.amount / price), cost = op.amount - back;
   return { ...op, amount: cost, planted: cost > 0n ? Number(cost / price) + free : null };
 }
@@ -38,7 +41,7 @@ export function shownBlock(block, no) {
   if (!no || !block) return block;
   if (!shown.has(block)) {
     const all = block.events ?? [], runs = all.filter(e => (e.type === 'app' || e.type === 'app failed') && e.address); let i = 0;
-    const list = block.ops.flatMap(op => { if (!['call', 'play'].includes(op.kind)) return [op]; const run = runs[i++]; const x = op.app === no ? seen(op, no) : op; return op.app !== no ? [op] : run?.type !== 'app' ? [] : [x.kind === 'nocast' ? { ...x, amount: BigInt(run.paid?.[0]?.[1] ?? 0) } : x.kind === 'farm' ? sown(x, BigInt(run.paid?.[0]?.[1] ?? 0)) : x]; }); // (stopping gives something back)
+    const list = block.ops.flatMap(op => { if (!['call', 'play'].includes(op.kind)) return [op]; const run = runs[i++]; const x = op.app === no ? seen(op, no) : op; return op.app !== no ? [op] : run?.type !== 'app' ? [] : [x.kind === 'nocast' ? { ...x, amount: BigInt(run.paid?.[0]?.[1] ?? 0) } : x.kind === 'farm' ? sown(x, BigInt(run.paid?.[0]?.[1] ?? 0), block.height) : x]; }); // (stopping gives something back)
     // What the apps paid to be woken. It's in the block's fees too, but nobody's order. (At the usual price: it only goes up while blocks are more than half full.)
     const ran = all.reduce((n, e) => n + (/^app (woke|failed)$/.test(e.type) && !e.address && e.steps ? (BigInt(e.steps) * STEPS_PRICE + 999n) / 1000n : 0n), 0n);
     // Casts from a longer order pay as they come, without an order of their own.

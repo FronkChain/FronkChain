@@ -1,6 +1,7 @@
 // Reads what the Fronkonomy app keeps and says, in the shape the pages always knew: chain.anglers, chain.pet, chain.battle and so on.
 // The rules are in the app itself (fronkonomy/*.ts). Nothing here decides anything, so a mistake here can only show something wrong.
 import { tilesWith as boardTiles } from './battle.js';
+import { bookOf } from './prices.js';
 import { TRAITS } from './ranch.js';
 import { isCounted } from './trophies.js';
 import { b58decode, b58encode, sha256 } from './crypto.js';
@@ -59,11 +60,13 @@ function tidied(text) {
 /** Everything the app keeps. `no` is the app's number. */
 export function readGames(chain, no) {
   const g = { anglers: new Map(), tanks: new Map(), scores: new Map(), records: new Map(), hats: new Map(), seasons: new Map(), farms: new Map(), stores: new Map(), yields: new Map(), socks: new Map(), feeders: new Map(), graves: new Map(), fighters: new Map(), forum: new Map(), tips: new Map(), flags: new Map(), wall: new Map(), artists: new Map(), stalls: new Map(), tenders: new Map(), wardrobe: new Map(), worn: new Map(), icons: new Map(), faces: new Map(), deeds: new Map(), bought: new Map(), myths: new Map(),
-    yards: new Map(), town: null, dayNo: 0, dayEnds: 0, veterans: new Map(), runs: new Map(), trip: null, trips: new Map(), bags: new Map(), grown: false, fished: new Map(), fronklings: new Map(), nests: new Map(), races: new Map(), littles: new Map(), bouts: new Map(), ranch: null, cup: null, wishes: new Map(), cupPot: 0n, prizePot: 0n, fightPot: null, oven: [], pet: null, battle: null, fishDay: null, calendar: null, sky: null, farmDay: null, auction: null, fishPot: 0n, seasonPot: 0n, harvestPot: 0n, growPot: 0n, fishCount: 0, postCount: 0, stallCount: 0 };
+    yards: new Map(), town: null, dayNo: 0, dayEnds: 0, veterans: new Map(), runs: new Map(), trip: null, prices: null, trips: new Map(), bags: new Map(), grown: false, fished: new Map(), fronklings: new Map(), nests: new Map(), races: new Map(), littles: new Map(), bouts: new Map(), ranch: null, cup: null, wishes: new Map(), cupPot: 0n, prizePot: 0n, fightPot: null, oven: [], pet: null, battle: null, fishDay: null, calendar: null, sky: null, farmDay: null, auction: null, fishPot: 0n, seasonPot: 0n, harvestPot: 0n, growPot: 0n, fishCount: 0, postCount: 0, stallCount: 0 };
   const start = `${no}:`, by = {}; let count = 0; for (const [k, v] of chain.appData) if (k.startsWith(start)) { const n = noteOf(k, v); count++; (by[String.fromCharCode(n.key[0])] ??= []).push(n); }
   if (known.size > count * 1.5 + 5000) for (const k of known.keys()) if (!chain.appData.has(k)) known.delete(k);
   const each = c => by[c] ?? [], all = c => each(c).map(n => [n.key, n.b]), one = c => all(c).find(([k]) => k.length === 1)?.[1] ?? null, number = k => i32(k, 1), person = k => who(k, 1);
   const p = one('P'); if (p) [g.fishPot, g.seasonPot, g.harvestPot, g.growPot] = [0, 8, 16, 24].map(at => big(p, at));
+  // What things cost
+  g.prices = bookOf(one('?'), all('?').filter(([k]) => k.length === 5).map(([k, b]) => [number(k), b]));
   // The Ranch
   if (p) { g.prizePot = big(p, 40); g.cupPot = big(p, 48); }
   const h = one('R'); if (h) { g.ranch = Object.fromEntries(['born', 'eggs', 'from', 'queue', 'race', 'raceAt', 'runners', 'heat', 'course', 'bout', 'boutAt', 'fighters', 'pair'].map((n, i) => [n, i32(h, i * 4)])); g.ranch.ahead = h.length >= 60 ? i32(h, 56) : 0; const l = (c, no, size) => { const b = all(c).find(([k]) => number(k) === no)?.[1]; return b ? Array.from({ length: b.length / size }, (_, i) => ({ id: i32(b, i * size), strength: i32(b, i * size + 4), ...(size > 8 && { plan: i32(b, i * size + 8) }) })) : []; }; g.ranch.inRace = l('A', g.ranch.race, 8); g.ranch.inArena = l('K', g.ranch.bout, 12); const c = one('C'); g.ranch.best = c ? Array.from({ length: i32(c, 0) }, (_, i) => [who(c, 4 + i * 40), i64(c, 36 + i * 40)]) : []; }
@@ -123,7 +126,7 @@ export function readGames(chain, no) {
   // The market and the hats
   const m = one('$'); if (m) g.stallCount = i32(m, 0);
   for (const [k, b] of all('M').sort(([a], [b]) => number(a) - number(b))) g.stalls.set(String(number(k)), [b[12], goodsAt(b[12], b, 45), big(b, 0), who(b, 13), i32(b, 8)].join('|'));
-  for (const [k, b] of all('O')) for (let i = 0; i < b.length; i += 44) g.tenders.set(`${number(k)}:${who(b, i)}`, `${big(b, i + 32)}|${i32(b, i + 40)}`);
+  for (const [k, b] of all('O')) for (let i = 0; i < b.length; i += 44) g.tenders.set(`${number(k)}:${who(b, i)}`, `${big(b, i + 32)}|${i32(b, i + 40) & 0xffffff}${b[i + 43] ? `|${b[i + 43]}` : ''}`);
   for (const [k, b] of all('H')) g.wardrobe.set(String(number(k)), [[...b.subarray(20, 26)].join('.'), none(b, 26) ? '' : who(b, 26), big(b, 0), i32(b, 16), big(b, 8)].join('|'));
   const u = one('u'); if (u && i32(u, 16)) g.auction = { no: i32(u, 16), look: [...u.subarray(20, 26)].join('.'), ends: i64(u, 0), bid: big(u, 8), by: big(u, 8) ? who(u, 26) : null };
   for (const n of each('w')) { const { b } = n, a = once(n, person), set = (map, v) => { if (v) map.set(a, v); }; set(g.bought, i64(b, 0)); if (i32(b, 8) || i32(b, 12) || chain.signs?.get(a)) g.deeds.set(a, [i32(b, 8), i32(b, 12), chain.signs?.get(a) ?? 0].join('|')); if (i32(b, 16)) g.icons.set(a, String(i32(b, 16) - 1)); set(g.worn, i32(b, 20)); set(g.socks, i32(b, 24)); set(g.hats, i32(b, 28)); if (b.length > 40) set(g.myths, i32(b, 40)); if (b.length > 44) set(g.faces, i32(b, 44)); }
@@ -162,7 +165,7 @@ export function eventsOf(logs, about = {}) {
       else if (type === 33) { const side = u8(), tile = u8(), monster = u8() + NEW, next = u8() + NEW; e = { type: 'draw', side, monster, tile, next, trapped: !!u8() }; }
       else if (type === 32) { const address = a(), what = u8(); e = { type: 'drop', address, ...(what >= 100 ? { seed: what - 100 } : { bait: what ? what + 2 : 1 }) }; }
       else if (type === 40) { const address = a(), listing = n32(), price = b64(), what = u8(); e = { type: 'forsale', address, listing, what, item: goods(what), price }; }
-      else if (type === 41) { const address = a(), by = a(), price = b64(), offered = u8(), what = u8(); e = { type: 'sold', address, by, what, item: goods(what), price, amount: String(BigInt(price) - BigInt(price) * 5n / 100n), ...(offered && { offered: true }) }; }
+      else if (type === 41) { const address = a(), by = a(), price = b64(), offered = u8(), what = u8(); e = { type: 'sold', address, by, what, item: goods(what), price, amount: String(BigInt(price) - BigInt(price) * BigInt(offered >> 1 || 5) / 100n), ...(offered & 1 && { offered: true }), ...(offered >> 1 && { cut: offered >> 1 }) }; }
       else if (type === 42) { const address = a(), by = a(), listing = n32(), amount = b64(), what = u8(); e = { type: 'offer', address, by, listing, what, item: goods(what), amount }; }
       else if (type === 43) { const address = a(), listing = n32(), why = ['', 'gone', 'topped', 'old'][u8()]; e = { type: 'offerback', address, listing, why, amount: b64() }; }
       else if (type === 44) e = { type: 'outbid', address: a(), by: a(), no: n32(), amount: b64(), bid: b64() };
@@ -185,6 +188,8 @@ export function eventsOf(logs, about = {}) {
       else if (type === 75) e = { type: 'trip over', no: n32() };
       else if (type === 76) e = { type: 'combined', address: a(), charm: u8() };
       else if (type === 77) e = { type: 'champion', address: a(), id: n32(), amount: b64(), place: u8(), points: u8(), no: n32() };
+      else if (type === 80) e = { type: 'price', key: u8(), was: n32(), will: n32() };
+      else if (type === 81) e = { type: 'price stays', key: u8(), was: n32() };
       else break; // a newer app says things this version hasn't heard of, and nobody knows how long they are. The rest of this line is left out, and everything else goes on
       out.push(e);
     }

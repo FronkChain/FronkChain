@@ -1,4 +1,5 @@
 // The forum, the pixel wall, and what people wear next to their name.
+import * as price from "./prices";
 import { amount, caller, drop, fail, FRONK, height, i32At, i64At, keep, locked, name, number, part, pay, put, put32, put64, read, signed } from "../builders/lib/fronk";
 import { change, costs, fees, free } from "./bank";
 import { knockouts } from "./battle";
@@ -32,7 +33,7 @@ function plain(t: StaticArray<u8>): void {
 }
 const blank = (c: i32): bool => c == 0x20 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x205f || c == 0x3000;
 export function post(x: StaticArray<u8>): void {
-  const who = caller(), topic = int(x, 1), text = part(x, 5, x.length - 5), b = books(); costs((topic ? FRONK / 4 : FRONK) - FEE); plain(text);
+  const who = caller(), topic = int(x, 1), text = part(x, 5, x.length - 5), b = books(); costs(price.now(topic ? price.REPLY : price.TOPIC) - FEE); plain(text);
   if (topic) { const t = post_(topic); if (!there(t) || i32At(t, 36)) fail("that topic is gone"); put32(t, 48, height()); put32(t, 52, i32At(t, 52) + 1); keep(number(35, topic), part(t, 0, size(t))); }
   const p = new StaticArray<u8>(HEAD + text.length); put(p, 0, who); put32(p, 32, height()); put32(p, 36, topic); put32(p, 48, height()); put(p, HEAD, text); keep(number(35, ++b.posts), p); if (!b.first) b.first = 1; b.kept++;
   const me = person(who); me.posts++; keepPerson(who); fees(amount());
@@ -62,18 +63,18 @@ export function sweep(): void {
 }
 
 // ---------------------------------------------------------------- the wall: 100 pieces of ten by ten, with 10 bytes for each pixel: color + 1, artist 4, step 1, block 4
-const PIXEL: i64 = FRONK / 20, DAY = 1108;
+const DAY = 1108;
 /** Up to 150 times a square (2 bytes) and a color. They send the most it may cost, and get back what's over. */
 export function paint(x: StaticArray<u8>): void {
   const n = (x.length - 1) / 3, who = caller(), me = person(who), b = books(); if (n < 1 || n > 150 || x.length != 1 + n * 3) fail("paint 1 to 150 squares");
   const fresh = me.artist == 0; if (fresh) { me.artist = ++b.artists; keep(number(73, b.artists), who); } me.pixels += n; const artist = me.artist; keepPerson(who);
-  const seen = new StaticArray<u8>(10000), sheets = new StaticArray<usize>(100); let cost: i64 = 0;
+  const seen = new StaticArray<u8>(10000), sheets = new StaticArray<usize>(100); const each = price.now(price.PIXEL); let cost: i64 = 0;
   for (let i = 0; i < n; i++) {
     const pos = i32(load<u16>(changetype<usize>(x) + 1 + i * 3)), color = x[3 + i * 3]; if (pos >= 10000 || color >= 16) fail("that is outside the wall"); if (seen[pos]) fail("the same square is in there twice"); seen[pos] = 1;
     const r = pos / 100, c = pos % 100, s = r / 10 * 10 + c / 10, key = wall(s); if (!sheets[s]) sheets[s] = changetype<usize>(read(key, 1000));
     const at = sheets[s] + (r % 10 * 10 + c % 10) * 10, had = load<u8>(at) != 0;
-    if (had && load<i32>(at + 1) == artist) { cost += PIXEL; store<u8>(at, color + 1); continue; }
-    const step = had ? max(1, i32(load<u8>(at + 5)) + 1 - (height() - load<i32>(at + 6)) / DAY) : 0; cost += PIXEL << min(step, 40); store<u8>(at, color + 1); store<i32>(at + 1, artist); store<u8>(at + 5, u8(min(step, 200))); store<i32>(at + 6, height());
+    if (had && load<i32>(at + 1) == artist) { cost += each; store<u8>(at, color + 1); continue; }
+    const step = had ? max(1, i32(load<u8>(at + 5)) + 1 - (height() - load<i32>(at + 6)) / DAY) : 0; cost += each << min(step, 40); store<u8>(at, color + 1); store<i32>(at + 1, artist); store<u8>(at + 5, u8(min(step, 200))); store<i32>(at + 6, height());
   }
   cost -= FEE; change(cost); for (let s = 0; s < 100; s++) if (sheets[s]) keep(wall(s), changetype<StaticArray<u8>>(sheets[s])); fees(cost);
 }

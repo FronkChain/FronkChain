@@ -5,6 +5,65 @@ Newest first. "Everyone must update" means the chain's rules change: a computer
 still on an older version will end up with different balances from everyone else.
 
 
+0.18.0  -  1 January 2027  -  Everyone must update before block 11,461
+----------------------------------------------------------------------
+
+  Nothing starts over. The new rules begin at block 11,461, around 17:00 UTC on
+  Saturday 2 January. With 0.17.2 or newer, press Update now in the notice.
+
+  A new version of the games follows after that. What's new in the games, prices
+  included, starts then, and the pages switch by themselves. It also brings the
+  championship and the profile pictures that 0.17.3's log told you about.
+
+  - Battle: when ORE picks a team's next monster, you see who it is, also when you
+    haven't met it yet. Before, it stayed a shadow, and then the one taking over
+    its tile appeared there, as if that one had been picked.
+  - Ranch: the Race tab says what first, second and third place win.
+  - Your hog from the Hogshaft collection can be your picture too, like a Hard Hat,
+    for as long as it's in your wallet.
+  - From block 11,461 posts can be as large as Solana allows now, more than three times
+    what it was. A block then has room for about 4,800 payments instead of 1,040, and
+    checkpoints, history and apps take fewer posts. Everybody needs this version by then.
+  - A post that got lost on its way to Solana is sent again with a new stamp, as soon as
+    the old one has run out. Before, it was given up.
+  - Games: prices, and what goes into which pot, are kept in the games themselves now.
+    The founder can change them from one day to the next, and nobody needs a new
+    version for that. Every change is announced: it counts from the next day at the
+    earliest, it's on the page it's about and in the news, and a number can at most
+    double or halve in a day. Offers, casts paid ahead and entries that were made
+    before a change are settled at what was paid.
+  - Fishing: a cast in the Pond costs 0.1 FRONK, with bait too, and its fish always
+    count for two fifths of the points. Before, one with bait cost 0.25.
+  - Farm: water from compost counts a tenth of the points, at the harvest of the plant
+    that got it. Before, what was missing was taken from later harvests too.
+  - Town: a gift that goes over the goal gives points for all of it. The page also says
+    now that a goal gets smaller when it takes longer than two weeks.
+  - Farm: when Fronk is in the desert, the extra chance from stars doubles too.
+  - Ranch: a nest holds 10 eggs instead of 8.
+  - Rows of tabs that don't fit on the screen show an arrow on the side with more.
+  - Battle: without bullets, Birbshot can't use Warning Shot or Point Blank. It has to
+    reload first. Nobody Move works without bullets and doesn't use any.
+    A Point Blank that misses uses a bullet too.
+  - Explorer: battles show the right monsters. The newer ones had each other's names.
+  - Market: buying at the asking price no longer shows up in your notifications. When
+    somebody accepts your offer, it still does.
+  - Farm: the dot in the menu comes on at five ripe crops instead of three.
+  - Terminal: cast says the right price for the Pond.
+  - A new node is ready much sooner: it looks for a checkpoint first instead of reading
+    everything that was ever posted.
+  - After joining, or after a while off, a node gets the last 200 blocks from the history
+    that others posted. Before, it downloaded about 1.8 GB from Solana for that.
+  - It asks Solana's servers about half as many questions as before, for about a tenth
+    of the data, and keeps its connections open, so answers come sooner.
+  - Starting again takes almost no data when nothing is missing. Before, it could read
+    days of old checkpoints first.
+  - Only one node posts each copy of the whole ledger. For big ones, up to three did.
+  - A file with ORE's rounds no longer grows for as long as a node runs.
+  - For the founder, in the settings: "Game settings" has all of those numbers, and
+    "Games update" also takes new games from a file, after trying them on a copy of
+    the chain.
+
+
 0.17.3  -  31 December 2026  -  Please update soon
 --------------------------------------------------
 

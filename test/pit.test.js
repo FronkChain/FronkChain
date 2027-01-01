@@ -32,7 +32,7 @@ test('every monster fights the way it was designed and balanced', () => {
   for (let g = 0; g < 260; g++) {
     const x = g < 2 * N ? g % N : roll(N), y = (x + 1 + roll(N - 1)) % N; put(w, [fresh(x), fresh(y)], turnNo += 200, g & 1); let mine = { turn: turnNo, side: g & 1, wind: [0, 0], trap: [0, 0], on: [fresh(x), fresh(y)] };
     for (let t = 0; t < 40; t++) {
-      const b = w.games().battle; if (B.drawing(b) !== null) break; const can = [0, 1, 2, 3].filter(i => B.usable(b, i)); assert.ok(can.length, 'there is always something to do'); const move = can[roll(can.length)], me = b.side ? blue : red, tiles = G.tilesOf(b, move);
+      const b = w.games().battle; if (B.drawing(b) !== null) break; const can = [0, 1, 2, 3].filter(i => !B.whyNot(b, i)); assert.ok(can.length, 'there is always something to do'); const move = can[roll(can.length)], me = b.side ? blue : red, tiles = G.tilesOf(b, move);
       said.what = [ROSTER[b.on[b.side].m - 6].name, move, b.turn, w.chain.height, b.on.map(q => q.hp)]; const { made, tile } = w.go([], [w.op(me, { kind: 'play', app: 1, block: w.chain.height + 1, steps: 1000, most: 100000, data: G.dataFor({ kind: 'move', turn: b.turn, monster: b.on[b.side].m, move }), amount: U })]), e = said(made).find(q => q.type === 'move'); if (!made.ops.length) continue; assert.ok(e, 'it was played');
       const { b: next, out } = turnWith(() => tiles)(mine, move, tile), what = `${ROSTER[mine.on[mine.side].m].name}: ${ROSTER[mine.on[mine.side].m].moves[move].name} on ${ROSTER[mine.on[1 - mine.side].m].name}, tile ${tile}`; used.add(ROSTER[mine.on[mine.side].m].moves[move].name); e.notes.forEach(q => seen.add(q)); turns++;
       assert.deepEqual(e.tiles, tiles, what); assert.equal(e.lit, out.lit, what); const now = w.games().battle;

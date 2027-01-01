@@ -26,19 +26,20 @@ export async function climb(node, all, known) {
   }
   return { all, newest: high(all), thousand: high(every(all, THOUSAND)), hundred: high(every(all, HUNDRED)), full: null, steps: [] };
 }
-/** The newest thousandth ledger, for somebody who has none: { chain, … } or null. `since` is when `known` was true. */
-export async function land(node, known, since) {
+/** The newest thousandth ledger, for somebody who has none: { chain, … } or null. `since` is when `known` was true, and `most` the block that it mustn't be later than. */
+export async function land(node, known, since, most = Infinity) {
   const { genesis } = node, { id } = node.chain, now = await node.ledger.time(), back = Math.min(since, now - 2.2 * SPARSE * genesis.timing.produceBy * 0.65); // a copy may take hours to complete, so there must be two
   let trust = known, best = null, covers = [], full = [];
-  const far = await read(node, coverAddress(id), back), near = { at: null, list: [] }, all = () => far.concat(near.list).sort((a, b) => a.time - b.time);
+  const before = most === Infinity ? l => l : l => l.filter(m => { let p = null; try { p = decodePost(m.text); } catch { /* something else */ } return !(p?.type === 'notice' && p.height > most); });
+  const far = before(await read(node, coverAddress(id), back)), near = { at: null, list: [] }, all = () => far.concat(near.list).sort((a, b) => a.time - b.time);
   // First whom to believe. Each cover says who had FRONK locked, so that takes nothing else. The ten-thousandths may be too far
   // apart if the lockers changed meanwhile. Then the thousandths in between tell.
   for (let i = 0; i < 6; i++) {
     const was = trust, first = follow(all(), genesis, id, trust, undefined, { strict: true, bases: best ? [{ ...best, trusted: true }] : [] });
     for (const x of first.accepted) if (x.fullAt === x.chain.height && !full.some(y => y.chain.height === x.chain.height)) { full.push(x); if (!best || x.chain.height > best.chain.height) best = x; if (x.time > (covers.at(-1)?.time ?? 0)) trust = trustOf(x, trust); } // copies in one piece, from when there weren't many people
-    const more = believe(all(), genesis, id, trust, covers.at(-1)?.height ?? 0); covers.push(...more); if (more.length) trust = more.at(-1).known;
+    const more = believe(all(), genesis, id, trust, covers.at(-1)?.height ?? 0).filter(x => x.height <= most); covers.push(...more); if (more.length) trust = more.at(-1).known;
     if (near.at !== null && was === trust) break;
-    const from = Math.min(near.at ?? Infinity, Math.max(since, covers.at(-1)?.time ?? 0, best?.time ?? 0)) - 1; if (near.at === null) { near.at = from; near.list = await read(node, levelAddress(id, THOUSAND), Math.min(from, now - 2 * THOUSAND * genesis.timing.produceBy * 0.65)); }
+    const from = Math.min(near.at ?? Infinity, Math.max(since, covers.at(-1)?.time ?? 0, best?.time ?? 0)) - 1; if (near.at === null) { near.at = from; near.list = before(await read(node, levelAddress(id, THOUSAND), Math.min(from, now - 2 * THOUSAND * genesis.timing.produceBy * 0.65))); }
   }
   const goal = covers.at(-1); if (!goal || (best?.chain.height ?? 0) >= goal.height) return best;
   // Then any whole ledger from before that, and the updates that lead from there to the one we believe in. Where that ends proves all of it.
@@ -59,12 +60,14 @@ export async function land(node, known, since) {
   return best;
 }
 /** The checkpoints after block `floor` and the one before them, starting from any we accepted. */
+// What we know from after that is something to build on as well: a thousandth doesn't come from the block before it.
 export async function stepsAfter(node, all, floor) {
+  const later = (node.landed ?? []).filter(x => x.chain.height > floor).map(x => ({ ...x, trusted: true })), whole = l => [...new Map([...l, ...later].map(x => [x.chain.height, x])).values()].sort((a, b) => a.chain.height - b.chain.height);
   const { id } = node.chain, { genesis } = node; let base = high(all.filter(x => x.chain.height <= floor)); if (!base) return null;
   for (const [step, address] of [[THOUSAND, levelAddress(id, THOUSAND)], [HUNDRED, levelAddress(id, HUNDRED)], [0, checkpointAddress(id)]]) {
     if (step && (base.chain.height % step || floor - base.chain.height < step)) continue;
-    const got = follow(await node.ledger.back(address, base.time - 1), genesis, id, trustOf(base), step ? Infinity : floor, { strict: !!step, bases: [{ ...base, trusted: true }] });
-    if (!step) return got.steps[0]?.chain.height <= floor ? got.steps : [base, ...got.steps];
+    const got = follow(await node.ledger.back(address, base.time - 1), genesis, id, trustOf(base), step ? Infinity : floor, { strict: !!step, bases: [{ ...base, trusted: true }] }), more = step || !later.length ? null : follow(await node.ledger.back(address, later[0].time - 1), genesis, id, trustOf(later.at(-1)), undefined, { bases: later });
+    if (!step) return whole([...(got.steps[0]?.chain.height <= floor ? [] : [base]), ...got.steps, ...(more?.accepted ?? [])]);
     base = high([base, ...got.accepted.filter(x => x.chain.height <= floor)]);
   }
   return null;

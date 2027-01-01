@@ -98,12 +98,13 @@ export function notesOf(chain) {
 const MOVED = 'de7aeab9b9d440c151a6da446d08d1e36d5ee64a7a57d35979467fb1a6bfd863';
 const SECOND = 'e3d9a0c863ef4af7d0a57fc960001c8bf6602a7f36c5940a8e17da6df7ef529f';
 export { MOVED };
-/** Versions of the games that the one in this download may replace. */
+/** Versions of the games that the one in this download may replace. These are the chain's own codes, of the squeezed file (apps.codeHash), not those of the .wasm file. */
 const THIRD = '297aa51d8a684a81d2bb624bef3599ecb2cdf0f4d288e6f2905490c8a57a2f2e'; // what 0.16.5 brought, in case its update was published
 const FOURTH = 'a0816976afff5aaa87d3201493b26a8cfbbdc3d4c31c9018498bc85e6a50ddff'; // what 0.17.0 brought
 const FIFTH = '19a125c4ce49584b231b19fa87aa78ed88d910b4972a1f0e740f0698bf342485'; // what 0.17.1 brought
-const SIXTH = '4c7ce404be782e208af11615bdcbfb765ef5d6ae8ab3d532e94356930748dbed'; // what 0.17.2 brought
-export const OLD_GAMES = [MOVED, SECOND, THIRD, FOURTH, FIFTH, SIXTH];
+const SIXTH = '43454c2e44aba7e19fd790e2eb067c79cf8e98bda037cd4d763088287025f406'; // what 0.17.2 brought
+const SEVENTH = 'f1047d2de2770ecf189b7f5bf3934629ff7bbec5e7b35afe00dbfad0fc19deb2'; // what 0.17.3 brought
+export const OLD_GAMES = [MOVED, SECOND, THIRD, FOURTH, FIFTH, SIXTH, SEVENTH];
 let code = null;
 function program() {
   if (!code) { const b = fs.readFileSync(new URL('../fronkonomy/fronkonomy.br', import.meta.url)); if (codeHash(b) !== MOVED) throw new Error('The file fronkonomy/fronkonomy.br is damaged. Download FronkChain again'); code = b; }

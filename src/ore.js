@@ -342,13 +342,13 @@ export class OreReader extends Rpc {
   }
 
   /** Rebuild one finished round, however old, from finalized Solana transactions. */
-  /** `wanted` says whether anybody still needs it: after skipping ahead to a checkpoint, nobody does. */
-  async readRound(id, after = 0, wanted = () => true) {
+  /** With `slow` it never fetches whole Solana blocks, which are big: for when nobody is waiting. `wanted` says whether anybody still needs it: after skipping ahead to a checkpoint, nobody does. */
+  async readRound(id, after = 0, wanted = () => true, slow = false) {
     // Nothing from before the previous round ended can be part of this one.
     await this.spare('getSignaturesForAddress');
     // The transaction that ended the round before is the first to mention this one. Knowing it saves the server a search through its whole archive.
     const first = this.resets.get(BigInt(id) - 1n), sigs = (await this.signatures(roundAddress(id), first && { until: first })).filter(s => !s.err && !(s.blockTime < after - 5));
-    const crowd = this.crowds(sigs);
+    const crowd = slow ? new Map() : this.crowds(sigs);
     const found = [];
     let next = 0, end = Infinity;
     // Read oldest first and stop at ORE's end-of-round message. Everything later is payouts.

@@ -76,9 +76,20 @@ export class DemoSolana {
     };
   }
 
+  /** The larger kind of transaction: the signature comes last, and the limits are at the front. */
+  acceptBig(raw) {
+    if (raw.length > 4096) throw new Error('transaction too large'); const msg = raw.subarray(0, -64), sig = raw.subarray(-64), n = raw[41];
+    if (raw[1] !== 1 || raw[2] !== 0 || raw[3] !== n - 1 || raw.readUInt32LE(4) !== 0b1100 || raw[40] !== 2 || n < 4) throw new Error('bad layout');
+    const keys = Array.from({ length: n }, (_, i) => b58encode(raw.subarray(42 + i * 32, 74 + i * 32))); if (!verifyBytes(keys[0], msg, sig)) throw new Error('bad signature');
+    let at = 42 + n * 32; const units = raw.readUInt32LE(at); at += 8; const heads = [0, 1].map(i => ({ program: raw[at + i * 4], accounts: raw[at + i * 4 + 1], size: raw.readUInt16LE(at + i * 4 + 2) })); at += 8; let memo;
+    for (const h of heads) { at += h.accounts; if (keys[h.program].startsWith('Memo')) memo = msg.subarray(at, at + h.size).toString(); at += h.size; }
+    if (at !== msg.length) throw new Error('trailing bytes'); if (units > 1_400_000 || units < 2500 + memo.length * 351) throw new Error('Computational budget exceeded');
+    return this.keepPost(b58encode(sig), keys.slice(1, -2), memo);
+  }
+
   /** Check a FronkChain post as strictly as Solana would: size, signature and layout. */
   accept(b64) {
-    const raw = Buffer.from(b64, 'base64');
+    const raw = Buffer.from(b64, 'base64'); if (raw[0] === 0x81) return this.acceptBig(raw);
     if (raw.length > 1232) throw new Error('transaction too large');
     const sig = raw.subarray(1, 65), msg = raw.subarray(65);
     if (raw[0] !== 1 || msg[3] < 5 || msg[2] !== msg[3] - 1) throw new Error('bad layout');
@@ -94,9 +105,11 @@ export class DemoSolana {
       at += n;
     }
     if (at !== msg.length) throw new Error('trailing bytes');
-    const signature = b58encode(sig);
+    return this.keepPost(b58encode(sig), keys.slice(1, -3), memo);
+  }
+  keepPost(signature, inboxes, memo) {
     if (!this.posts.some(p => p.signature === signature)) {
-      this.posts.push({ signature, inboxes: keys.slice(1, -3), memo: `[${memo.length}] ${memo}`, at: now(), blockTime: Math.floor(now()), err: null });
+      this.posts.push({ signature, inboxes, memo: `[${memo.length}] ${memo}`, at: now(), blockTime: Math.floor(now()), err: null });
     }
     return signature;
   }
@@ -105,6 +118,7 @@ export class DemoSolana {
     const final = now() - this.finality; if (this.ice?.how === 'silent' && !['sendTransaction'].includes(method) && !(method === 'getSignaturesForAddress' && !this.byAddress.has(arg))) throw new Error('Node is behind'); const slot = this.ice?.how === 'solana' ? this.ice.slot : Math.floor(now() * 10);
     switch (method) {
       case 'getAccountInfo': {
+        if (arg === 'SysvarC1ock11111111111111111111111111111111') { const b = Buffer.alloc(40); b.writeBigUInt64LE(BigInt(Math.floor(final * 10)), 0); b.writeBigInt64LE(BigInt(Math.floor(Math.floor(final * 10) / 10)), 32); return { context: { slot: Math.floor(final * 10) }, value: { owner: 'Sysvar1111111111111111111111111111111111111', data: [b.toString('base64'), 'base64'] } }; }
         const over = arg !== BOARD_ADDRESS && this.byAddress.get(arg);
         if (over) {
           if (over.id >= this.current) return { context: { slot }, value: null };

@@ -14,6 +14,7 @@ import { load, MAX_CODE, run, Trap } from './vm.js';
 
 const UNIT = 1_000_000n, must = (ok, why) => { if (!ok) throw new Error(why); };
 export const PIECE = 480;                      // bytes of an app in one post
+export const BIG_PIECE = 2700;                 // the same since BIG_FROM (see chain.js)
 export const PIECES = 200;                     // at the most, squeezed
 export const BYTE_PRICE = UNIT / 1000n;        // for putting an app on the chain: 0.001 FRONK a byte, squeezed
 export const DATA = 600;                       // bytes that can go along with a call, by the rules
@@ -78,10 +79,10 @@ const SHRINK = 6;
 const unpack = b => zlib.brotliDecompressSync(b, { maxOutputLength: Math.min(MAX_CODE, 2048 + b.length * SHRINK) });
 export const codeHash = squeezed => sha256(squeezed).toString('hex');
 /** The posts that put an app on the chain, or an update for app number `app`. `open`: the author may (still) update it later. */
-export function piecesOf(wasm, { app: no = 0, open = false } = {}) {
+export function piecesOf(wasm, { app: no = 0, open = false, size = PIECE } = {}) {
   const app = load(wasm, HOST); must(app.exports.has('call'), 'it needs a function called “call”');
-  const b = squeezeCode(wasm), code = codeHash(b); must(wasm.length <= 2048 + b.length * SHRINK, 'it’s mostly filler: the same thing over and over'); const parts = Math.ceil(b.length / PIECE); must(parts <= PIECES, 'it’s too large');
-  return Array.from({ length: parts }, (_, part) => { const data = b.subarray(part * PIECE, (part + 1) * PIECE); return { kind: 'upload', app: no, open, code, part, parts, data: data.toString('hex'), amount: BigInt(data.length) * BYTE_PRICE }; });
+  const b = squeezeCode(wasm), code = codeHash(b); must(wasm.length <= 2048 + b.length * SHRINK, 'it’s mostly filler: the same thing over and over'); const parts = Math.ceil(b.length / size); must(b.length <= PIECES * PIECE, 'it’s too large');
+  return Array.from({ length: parts }, (_, part) => { const data = b.subarray(part * size, (part + 1) * size); return { kind: 'upload', app: no, open, code, part, parts, data: data.toString('hex'), amount: BigInt(data.length) * BYTE_PRICE }; });
 }
 
 /**
@@ -167,7 +168,7 @@ export function act(chain, op, fee) {
   const { from, amount } = op, height = chain.height + 1, have = chain.balance(from);
   if (op.kind === 'upload') {
     must(/^[0-9a-f]{64}$/.test(op.code) && Number.isInteger(op.part) && op.parts >= 1 && op.parts <= PIECES && op.part < op.parts, 'that piece doesn’t belong anywhere');
-    must(typeof op.data === 'string' && op.data.length && op.data.length <= PIECE * 2 && /^([0-9a-f]{2})+$/.test(op.data), 'that piece has the wrong size');
+    must(typeof op.data === 'string' && op.data.length && op.data.length <= (chain.big(height) ? BIG_PIECE : PIECE) * 2 && /^([0-9a-f]{2})+$/.test(op.data), 'that piece has the wrong size');
     const old = op.app ? readApp(chain, op.app) : null;
     if (op.app) { must(old, 'there is no such app'); must(old.by === from, 'only its author can update an app'); must(old.open, 'that app is fixed forever'); must(old.code !== op.code && old.next !== op.code, 'that’s what it is already'); }
     must(amount === BigInt(op.data.length / 2) * BYTE_PRICE, 'wrong price for a piece of an app');
@@ -179,7 +180,7 @@ export function act(chain, op, fee) {
     let app = null;
     if (others.every(Boolean)) { // the last one: put it together, and only take it if it's an app
       const all = [...others.map(o => o[2])]; all.splice(op.part, 0, op.data);
-      const b = Buffer.from(all.join(''), 'hex');
+      const b = Buffer.from(all.join(''), 'hex'); must(b.length <= PIECES * PIECE, 'it’s too large');
       must(codeHash(b) === op.code, 'the pieces don’t make what was promised');
       let wasm; try { wasm = unpack(b); } catch { throw new Error('the pieces don’t make an app'); }
       must(load(wasm, HOST).exports.has('call'), 'an app needs a function called “call”');

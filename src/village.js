@@ -5,6 +5,7 @@ import { isAddress, sha256 } from './crypto.js';
 import { SPECIES } from './fishing.js';
 import { farmLevel } from './levels.js';
 import * as F from './farm.js';
+import { priceOf, THINGS as PUT_UP } from './prices.js';
 
 export const VILLAGE_KINDS = ['heap', 'order', 'help', 'putup', 'gift'], FISH = 24; // fish have 24 on top of their number
 export const STARS = [400, 250, 150, 120, 80, 50, 40, 25], STEPS = [1, 4, 20], HELPS = 3, WEEK = 7, MARKS = [4, 2, 1], RAINS = [8, 16, 32], BONUS = 10; // each star makes golden ones that much likelier, in %
@@ -36,7 +37,7 @@ export function prepareVillage(plan, kind, from, { field, list, order, to, thing
   if (!plan.town) throw new Error('That opens with the next games update');
   if (kind === 'heap') return { field: whole(field), list: listOf(list), amount: 0n }; if (kind === 'gift') return { list: listOf(list), amount: 0n };
   if (kind === 'order') return { order: whole(order), amount: 0n }; if (kind === 'help') { if (!isAddress(to)) throw new Error('Whose farm?'); return { to, amount: 0n }; }
-  const t = THINGS[whole(what)]; if (!t) throw new Error('There is no such thing'); return { thing: Number(what), amount: t.price };
+  const t = THINGS[whole(what)]; if (!t) throw new Error('There is no such thing'); return { thing: Number(what), amount: priceOf(plan, PUT_UP + Number(what)) };
 }
 
 const growing = (chain, f) => f.plots.filter((p, i) => p && !F.ripe(chain, p, i)).length, bits = n => THINGS.map((_, i) => i).filter(i => n >> i & 1);
@@ -60,9 +61,9 @@ export function villageView(node, address, me = address) {
   return {
     orders: ordersFor(t.seed, farmLevel(plan, F.farmer(plan, me).xp)).map(o => ({ no: o.no, points: o.points, seeds: { crop: o.seeds[0], name: F.CROPS[o.seeds[0]].name, n: o.seeds[1] }, takes: o.takes.map(([c, n]) => ({ ...item(c), n })), done: !!(today(y.orderDay, y.orders) >> o.no & 1), coming: doing.some(d => d.kind === 'order' && d.order === o.no) })),
     stars: F.CROPS.map((c, i) => { const n = y.grown[i], k = starsOf(i, n); return { crop: i, name: c.name, n, stars: k, next: k < 3 ? STARS[i] * STEPS[k] : null }; }), bonus: BONUS, steps: STARS.map(n => STEPS.map(k => n * k)),
-    town: { crop: t.crop, name: F.CROPS[t.crop].name, goal: t.goal, given: t.given, stage: t.stage, givers: t.givers, days: WEEK - (t.days - 1) % WEEK, mine: y.gaveWeek === t.week ? y.gave : 0, last: t.lastGoal ? { goal: t.lastGoal, given: t.lastGiven } : null, reached: t.reached, ...(t.began && { flows: { days: Math.floor((plan.last.time / 60 - t.began) / 1440), left: t.done ? Math.max(1, Math.ceil((t.done + 1440 - plan.last.time / 60) * 60)) : null, took: t.took ? Math.max(1, Math.round(t.took / 1440)) : null } }), capped: !!plan.grown, marks: MARKS.map((k, i) => ({ at: Math.floor(t.goal / k), water: t.since ? RAINS[i] : RAINS[i] / 2 })), giving: doing.some(d => d.kind === 'gift') },
+    town: { crop: t.crop, name: F.CROPS[t.crop].name, goal: t.goal, given: t.given, stage: t.stage, givers: t.givers, days: WEEK - (t.days - 1) % WEEK, mine: y.gaveWeek === t.week ? y.gave : 0, last: t.lastGoal ? { goal: t.lastGoal, given: t.lastGiven } : null, reached: t.reached, ...(t.began && { flows: { days: Math.floor((plan.last.time / 60 - t.began) / 1440), left: t.done ? Math.max(1, Math.ceil((t.done + 1440 - plan.last.time / 60) * 60)) : null, took: t.took ? Math.max(1, Math.round(t.took / 1440)) : null } }), capped: !!plan.grown && !node.pondFlat, eases: 14, marks: MARKS.map((k, i) => ({ at: Math.floor(t.goal / k), water: t.since ? RAINS[i] : RAINS[i] / 2 })), giving: doing.some(d => d.kind === 'gift') },
     stock: [...F.CROPS.map((_, i) => i), ...[...s.fish.keys()].filter(F.pantryFish).sort((a, b) => a - b).map(k => FISH + k)].map(item).filter(x => x.have > 0), heaping: doing.filter(d => d.kind === 'heap').map(d => d.field),
-    things: THINGS.map((x, i) => ({ no: i, name: x.name, price: formatAmount(x.price), have: !!(y.things >> i & 1), coming: !!(y.things >> i & 1) && !(was.things >> i & 1) })),
+    things: THINGS.map((x, i) => ({ no: i, name: x.name, price: formatAmount(priceOf(chain, PUT_UP + i)), have: !!(y.things >> i & 1), coming: !!(y.things >> i & 1) && !(was.things >> i & 1) })),
     help: { used: y.helpDay === day, most: HELPS, fields: node.newest ? growingFields(plan, me) : null }, farms, others: Math.max(0, chain.farms.size - farms.length - (chain.farms.has(me) ? 1 : 0)),
   };
 }

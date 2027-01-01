@@ -266,8 +266,8 @@ export function playBack(chain, bytes, print) {
 
 // ---------------------------------------------------------------- posting
 const u = (n, size) => { const b = Buffer.alloc(size); b.writeUIntBE(n, 0, size); return b; };
-const HEAD = 'FH', PIECE = 'FP', LABEL = 16, MARK = 8, CHUNK = 685, FIXED = 4 + 1 + 32 + 32 + 32 + 2;
-const DIRECT = 60, PER_LIST = Math.floor(CHUNK / MARK);  // marks in the first post, and in a piece that's a list of them
+const HEAD = 'FH', PIECE = 'FP', BIG_HEAD = 'FI', BIG_PIECE = 'FJ', LABEL = 16, MARK = 8, CHUNK = 685, BIG_CHUNK = 2848, FIXED = 4 + 1 + 32 + 32 + 32 + 2;
+const DIRECT = 60, PER_LIST = Math.floor(CHUNK / MARK), BIG_LIST = Math.floor(BIG_CHUNK / MARK);  // marks in the first post, and in a piece that's a list of them
 export const MOST = DIRECT * PER_LIST;                   // pieces in one pack
 const headText = (head, id) => `FronkChain history\nChain: ${id}\nPack: ${sha256(head).toString('hex')}`;
 const markOf = c => sha256(c).subarray(0, MARK);
@@ -277,18 +277,18 @@ const cutUp = (b, size) => Array.from({ length: Math.ceil(b.length / size) }, (_
  * Texts to post for one pack: a signed first piece that lists the others, and those. A long pack has lists in between.
  * Null if it's too long.
  */
-export function toPosts(key, { from, count, start, end, bytes }, id) {
-  const chunks = cutUp(bytes, CHUNK);
-  if (!chunks.length || chunks.length > MOST) return null;
-  const marks = Buffer.concat(chunks.map(markOf)), lists = chunks.length > DIRECT ? cutUp(marks, PER_LIST * MARK) : [];
+export function toPosts(key, { from, count, start, end, bytes }, id, big = false) {
+  const chunks = cutUp(bytes, big ? BIG_CHUNK : CHUNK);
+  if (!chunks.length || bytes.length > MOST * CHUNK) return null;
+  const marks = Buffer.concat(chunks.map(markOf)), lists = chunks.length > DIRECT ? cutUp(marks, (big ? BIG_LIST : PER_LIST) * MARK) : [];
   const head = Buffer.concat([u(from, 4), u(count, 1), Buffer.from(start, 'hex'), Buffer.from(end, 'hex'), b58decode(key.address), u(chunks.length, 2), lists.length ? Buffer.concat(lists.map(markOf)) : marks]);
   const label = sha256(head).subarray(0, LABEL);
-  return [Buffer.concat([Buffer.from(HEAD), b58decode(sign(key.seed, headText(head, id))), head]), ...[...lists, ...chunks].map((c, i) => Buffer.concat([Buffer.from(PIECE), label, u(i, 2), c]))].map(b => b.toString('base64'));
+  return [Buffer.concat([Buffer.from(big ? BIG_HEAD : HEAD), b58decode(sign(key.seed, headText(head, id))), head]), ...[...lists, ...chunks].map((c, i) => Buffer.concat([Buffer.from(big ? BIG_PIECE : PIECE), label, u(i, 2), c]))].map(b => b.toString('base64'));
 }
 /** Which blocks a pack is about, if this is a pack's first piece. */
 export function headOf(text) {
   const b = Buffer.from((text ?? '').slice(0, 200), 'base64');
-  return b.length > 71 && b.subarray(0, 2).toString('latin1') === HEAD ? { from: b.readUInt32BE(66), to: b.readUInt32BE(66) + b[70] } : null;
+  return b.length > 71 && [HEAD, BIG_HEAD].includes(b.subarray(0, 2).toString('latin1')) ? { from: b.readUInt32BE(66), to: b.readUInt32BE(66) + b[70] } : null;
 }
 /** Reads what toPosts wrote, whichever order it comes in. Junk is dropped. */
 export class Collector {
@@ -296,10 +296,10 @@ export class Collector {
   /** Returns a finished pack, or null. `time` is when Solana recorded it. */
   add(text, time = 0) {
     const b = Buffer.from(text ?? '', 'base64'), tag = b.subarray(0, 2).toString('latin1');
-    if (tag === HEAD) {
+    if (tag === HEAD || tag === BIG_HEAD) {
       const head = b.subarray(66);
       if (head.length < FIXED + MARK) return null;
-      const pieces = head.readUInt16BE(FIXED - 2), lists = pieces > DIRECT ? Math.ceil(pieces / PER_LIST) : 0, label = sha256(head).subarray(0, LABEL).toString('hex');
+      const pieces = head.readUInt16BE(FIXED - 2), lists = pieces > DIRECT ? Math.ceil(pieces / (tag === HEAD ? PER_LIST : BIG_LIST)) : 0, label = sha256(head).subarray(0, LABEL).toString('hex');
       if (!pieces || pieces > MOST || head.length !== FIXED + (lists || pieces) * MARK || this.open.has(label)) return null;
       const by = b58encode(head.subarray(69, 101));
       if (!verify(by, headText(head, this.id), b58encode(b.subarray(2, 66)))) return null;
@@ -312,7 +312,7 @@ export class Collector {
       for (const [i, c] of early) done = this.piece(p, i, c) ?? done;
       return done;
     }
-    if (tag === PIECE && b.length > 20 && b.length <= 20 + CHUNK) {
+    if ((tag === PIECE && b.length > 20 && b.length <= 20 + CHUNK) || (tag === BIG_PIECE && b.length > 20 && b.length <= 20 + BIG_CHUNK)) {
       const label = b.subarray(2, 18).toString('hex'), p = this.open.get(label), i = b.readUInt16BE(18), chunk = b.subarray(20);
       if (p) return this.piece(p, i, chunk);
       const list = this.loose.get(label) ?? this.loose.set(label, []).get(label);

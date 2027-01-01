@@ -846,6 +846,33 @@ test('a password protects the keys on disk, and nothing is signed without it', a
   assert.throws(() => make().openWallets('correct horse'), /right/);
 });
 
+test('rounds that were used long ago don’t pile up on the disk while a node runs', t => {
+  const w = linked(), n = new FronkNode({ dir: tmp(t), genesis: w.chain.genesis, ore: {}, postRpc: 'http://x', log: () => {} }), lines = () => fs.readFileSync(path.join(n.store.dir, 'rounds.jsonl'), 'utf8').trim().split('\n').map(l => Number(JSON.parse(l).id));
+  n.chain = { nextRound: 0n, chain: 1 }; for (let i = 1; i <= 1000; i++) { n.chain.nextRound = BigInt(i - 3); n.keep({ id: String(i) }); }
+  const l = lines(); assert.ok(l.length < 700, String(l.length)); assert.equal(l.at(-1), 1000); assert.deepEqual(l, [...l].sort((a, b) => a - b)); assert.ok(l.includes(998) && !l.includes(1));
+});
+
+test('the explorer calls the monsters of a battle by their own names', async t => {
+  const { MONSTERS } = await import('../src/battle.js'), html = fs.readFileSync(new URL('../src/wallet.html', import.meta.url), 'utf8'), w = linked(), n = new FronkNode({ dir: tmp(t), genesis: w.chain.genesis, ore: {}, postRpc: 'http://x', log: () => {} }), at = x => MONSTERS.findLastIndex(m => m.name === x);
+  n.chain = w.chain; const b = { ...w.chain.last, miners: [], ops: [], paid: [], reward: 0n, checked: [] }, ev = b.events; n.known = () => [b]; const by = w.keys[0].address; b.events = [...(ev ?? []), { type: 'move', address: by, monster: at('Birbshot'), foe: at('Cakewalk'), hit: false, damage: 0, notes: [], tiles: [1], fainted: [at('Cakewalk')] }, { type: 'draw', side: 1, monster: at('Geopoodle'), tile: 3 }];
+  const e = (await n.blockDetail(b.height)).events, m = e.find(x => x.type === 'move'); b.events = ev; assert.deepEqual([m.called, m.foeCalled, m.fell, m.address], ['Birbshot', 'Cakewalk', ['Cakewalk'], by]); assert.notEqual(m.name, 'Birbshot', 'that’s where the player’s name goes'); assert.equal(e.find(x => x.type === 'draw').called, 'Geopoodle');
+  assert.ok(!/MONSTERS\[/.test(html), 'the page has no list of its own that could be in another order');
+});
+
+test('whoever is next in line leaves a checkpoint to somebody who is still posting it', async t => {
+  const w = linked(), dir = tmp(t), [a, b] = w.keys, [c] = w.miners; while (!w.chain.votes.some(v => v.height === w.chain.height)) w.run();
+  let now = w.chain.last.time + 100, posts = 0, looks = 0, there = []; const h = w.chain.height, piece = (k, ago) => ({ text: K.packPiece(k, Buffer.alloc(32, 7), 3, Buffer.from('part of a ledger')), time: now - ago });
+  fs.writeFileSync(path.join(dir, 'wallets.json'), JSON.stringify([{ name: 'b', ...b }]));
+  const n = new FronkNode({ dir, genesis: w.chain.genesis, ore: {}, postRpc: 'http://x', log: () => {}, clock: () => now });
+  n.chain = w.chain; n.sol = 1; n.milestone(w.chain); n.ledger.post = async () => {}; n.ledger.recent = async where => { assert.equal(where, K.checkpointAddress(w.chain.id)); looks++; return there; }; n.postCheckpoint = async () => { posts++; };
+  const m = n.milestones.get(h), list = [a.address, b.address]; m.vote = { ...m.vote, makers: list, weights: [[a.address, 1n]], makeBy: w.chain.last.time + 270 }; n.inbox.push({ signature: 's', time: now, post: C.makeAgree(a, { height: h, fingerprint: m.chain.fingerprint }, w.chain.id) });
+  await n.agree(); assert.equal(posts + looks, 0, 'not our turn yet'); now += 60; there = [piece(a, 5)];
+  await n.agree(); assert.deepEqual([posts, looks], [0, 1]); await n.agree(); assert.equal(looks, 1, 'and it doesn’t ask all the time'); now += 11; there = [piece(a, 2)]; await n.agree(); assert.deepEqual([posts, looks], [0, 2]);
+  // Pieces by a stranger, a forged one, and old ones don't hold anybody up.
+  now += 11; const fake = Buffer.from(piece(a, 1).text, 'base64'); fake[fake.length - 1] ^= 1; there = [piece(c, 1), { text: fake.toString('base64'), time: now }, { text: '', time: now }, piece(a, 31)];
+  await n.agree(); assert.deepEqual([posts, looks], [1, 3], 'then it’s our turn'); await n.agree(); assert.equal(posts, 1);
+});
+
 test('a node never signs two answers, and reports anybody who does', async t => {
   const w = linked(), dir = tmp(t), [a, b] = w.keys;
   fs.writeFileSync(path.join(dir, 'wallets.json'), JSON.stringify([{ name: 'a', ...a }]));
@@ -2170,7 +2197,8 @@ test('the market page: a purchase stays in view until it is in a block, and the 
   F.keepTank(chain, a.address, [{ id: 41, species: 3, weight: 900, block: 1, by: a.address }]); chain.fishCount = 41; go(w.op(a, 'sell', 0n, { what: 0, item: 41, price: 10_000_000 }));
   const buy = w.op(b, 'buy', 10_500_000n, { listing: 1 }), late = w.op(c, 'buy', 10_500_000n, { listing: 1 }); wait(buy);
   let v = see(b); assert.equal(v.list.length, 1); assert.equal(v.list[0].going.you, true); assert.equal(v.confirming.length, 1); v = see(c); assert.equal(v.list[0].going.you, false); assert.equal(v.list[0].going.by.address, b.address);
-  go(buy); v = see(b); assert.equal(v.list.length + v.confirming.length, 0); const got = node.notices().find(n => n.kind === 'bought'); assert.equal(got.amount, '10.5'); assert.equal(got.put, 'tank'); assert.equal(got.by.address, a.address);
+  go(buy); v = see(b); assert.equal(v.list.length + v.confirming.length, 0); const got = () => node.notices().find(n => n.kind === 'bought'); assert.equal(got(), undefined, 'at the asking price there’s nothing to tell');
+  { const e = node.journal.get(chain.height).ev.find(x => x.type === 'sold'); e.offered = true; assert.equal(got().amount, '10.5'); assert.equal(got().put, 'tank'); assert.equal(got().by.address, a.address); delete e.offered; }
   wait(late); assert.equal(see(c).missed, 1, 'somebody was faster'); wait();
   // The auction.
   const bid = (k, n) => w.op(k, 'bid', n * UNIT, { auction: 1 }), list = k => see(k).auction.bids; assert.deepEqual(list(b), { rows: [], all: true });
@@ -2222,11 +2250,11 @@ test('your side’s turn: a notice from the block it starts in, until you move o
   }
   assert.ok(asked > 5, `${asked} answers`);
 });
-test('the farm’s dot: three more ripe crops, or everything somebody planted', t => {
+test('the farm’s dot: five more ripe crops, or everything somebody planted', t => {
   const w = market(), { chain, who: [a] } = w, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fronk-ripe-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const node = new FronkNode({ dir, genesis: C.makeGenesis({ founder: a.address, startRound: 1, oreNetwork: 'x', postNetwork: 'x' }), ore: {}, postRpc: 'http://x', log: () => {} }); node.chain = chain; node.wallets = [{ ...a, name: 'A' }]; node.pending = [];
   const grow = (ripe, young) => { W.keepFarmer(chain, a.address, { ...W.farmer(chain, a.address), plots: Array.from({ length: 125 }, (_, i) => (i < ripe ? { crop: 0, from: 900 } : i < ripe + young ? { crop: 0, from: 1000 } : null)) }); chain.sky = { ...chain.sky, water: Array(25).fill(1000) }; chain.fingerprint = `farm${ripe}${young}`; return node.attention(null); };
-  let x = grow(2, 5); assert.deepEqual([x.farm, x.by[a.address].ripe], [false, 2]); assert.equal(grow(3, 5).farm, true); node.look('farm'); assert.equal(grow(3, 5).farm, false, 'seen'); assert.equal(grow(5, 5).farm, false); assert.equal(grow(6, 5).farm, true, 'three more');
+  let x = grow(2, 5); assert.deepEqual([x.farm, x.by[a.address].ripe], [false, 2]); assert.equal(grow(4, 5).farm, false); assert.equal(grow(5, 5).farm, true); node.look('farm'); assert.equal(grow(5, 5).farm, false, 'seen'); assert.equal(grow(9, 5).farm, false); assert.equal(grow(10, 5).farm, true, 'five more');
   grow(0, 8); assert.equal(grow(1, 7).farm, false, 'harvested, so it counts from nothing again'); assert.equal(grow(2, 0).farm, true, 'all two of them'); node.look('farm'); assert.equal(grow(2, 0).farm, false);
 });
 test('until the new games are on the chain, the pages tell the old rules', async t => {
@@ -2468,7 +2496,7 @@ test('casts in a row: never more than asked for, and they stop when they should'
   // The first game's casts were cheaper, so a run doesn't go on into the second.
   chain.balances.set(from, 9n * UNIT); eat(); await node.castAgain(); await cast({ times: 2 }); const start = node.lines.get(from).start; [[3, 900], [null, 0]].forEach(([species, weight], i) => node.journal.set(start + i, { h: start + i, t: 1, f: 'x', made: '0', miners: 1, ops: [], ev: [{ type: 'fish', address: from, spot: 0, tile: 3, won: 1, ...(species !== null && { species, weight, points: 50 }) }] })); for (let i = 0; i < 4; i++) { eat(); await node.castAgain(); }
   const last = done().find(x => x.of === 2 && x.landed === 2); assert.deepEqual([last.fish, last.best, last.why], [1, `${F.SPECIES[3].name}, 900 g`, null]); node.journal.clear(); sent.splice(was + 100);
-  await cast({ times: 9 }); eat(); node.lines.get(from).price = 1n; await node.castAgain(); assert.match(node.fishing(from).line.why, /new fishing game/); assert.equal(sent.length, was + 101);
+  await cast({ times: 9 }); eat(); node.lines.get(from).price = 1n; await node.castAgain(); assert.match(node.fishing(from).line.why, /price of a cast changed/); assert.equal(sent.length, was + 101);
 });
 test('Fronk’s page says whose meal is on its way', t => {
   const node = new FronkNode({ dir: tmp(t), genesis: C.makeGenesis({ founder: newKey().address, startRound: 1, oreNetwork: 't', postNetwork: 't' }), ore: null, postRpc: 'http://127.0.0.1:1', log: () => {} }), { chain } = node, friend = newKey();
@@ -3068,7 +3096,7 @@ test('the code itself: no secrets, no outside packages, and nothing on the page 
     const text = fs.readFileSync(f, 'utf8'), name = path.basename(f);
     assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|srcdoc|\son(click|error|load)=["']/, name);
     assert.doesNotMatch(text, /-----BEGIN|api[_-]?key\s*[:=]\s*['"]\w|sk-[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}/i, name);
-    if (name !== 'crypto.js') assert.doesNotMatch(text.replace(/^(const (MOVED|SECOND|THIRD|FOURTH|FIFTH|SIXTH) =|  of:) '[0-9a-f]{64}'[;,]/gm, ''), // (nor are those secrets: they're what the app's programs come to)
+    if (name !== 'crypto.js') assert.doesNotMatch(text.replace(/^(const (MOVED|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH) =|  of:) '[0-9a-f]{64}'[;,]/gm, ''), // (nor are those secrets: they're what the app's programs come to)
       /['"][0-9a-f]{64}['"]/i, name); // that one lists points on the curve that nobody may use as an address
     if (f.endsWith('.js')) for (const [, from] of text.matchAll(/^import .*?from '([^']+)'/gm)) assert.match(from, /^(node:|\.\.?\/)/, name);
   }

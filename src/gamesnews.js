@@ -1,11 +1,13 @@
 // What the games in this download bring, for the box that lets the founder publish them. `of` is the file it's about: a test fails when somebody changes the games and forgets this.
 export const GAMES_NEWS = {
-  of: '3babb866591df7f60238db0491a3885627b01b3e968ef0f51156e2eb4290504d',
+  of: '1f26dd6f3f47a4050fedd975c022e087da1076b5668c97ad289cee051b8bac10',
   brings: [
-    'The championship: on a season’s last day the ten best ranches each send one fronkling up the mountain. A race up, fights on the windy top, a race down, and the final arena.',
-    'Its first three get 15, 10 and 5% of the season’s cup and keep a cup for good. The other 70% go to the ten best ranches, as before.',
-    'The ranking closes two hours before the season ends. Races and fights after that count for the next one.',
-    'Everybody in the first ten is in it by themselves, with the fronkling that brought in the most and the last plan it fought with. Both can be changed until it starts.',
-    'Your Hard Hat from ORE Party can be your picture, for as long as it’s in your wallet.',
+    'Prices and shares are kept in the games now. The founder can change them from one day to the next, and nobody needs a new version for that.',
+    'Every change is announced: it counts from the next day at the earliest, it’s in the news, and a number can at most double or halve in a day.',
+    'A cast in the Pond costs 0.1 FRONK with bait too, and its fish always count for two fifths of the points. Nothing else costs more or less than before.',
+    'Water from compost counts a tenth of the points at the harvest of the plant that got it. Nothing is carried over to later harvests any more.',
+    'A gift that goes over the town’s goal gives points for all of it, and a nest holds 10 eggs instead of 8.',
+    'Birbshot can’t shoot without bullets any more. It has to reload first, or tell everybody not to move. A shot that misses uses a bullet too.',
+    'The championship comes with it: on the last day of a season, the ten best ranches each send a fronkling up the mountain.',
   ],
 };

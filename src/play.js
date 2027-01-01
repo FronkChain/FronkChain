@@ -134,12 +134,12 @@ export const readPixel = value => { const [color, artist, step, at] = value.spli
 /** What the next person pays: 0.05 for a fresh one, else double the last price, halving every day. Since REFIGHT_FROM it stays at 0.1 or more. */
 export function pixelStep(pixel, height, least = 0) { return pixel ? Math.max(least, pixel.step + 1 - Math.floor((height - pixel.at) / DAY)) : 0; }
 export const leastStep = (chain, height) => (chain.refighting(height) ? 1 : 0);
-export const stepPrice = step => PIXEL_PRICE << BigInt(Math.min(step, 60));
+export const stepPrice = (step, one = PIXEL_PRICE) => one << BigInt(Math.min(step, 60));
 /** Your own pixels can be recolored for the lowest price, which doesn't change what others pay. */
-export function quote(chain, from, pixels, height) {
+export function quote(chain, from, pixels, height, one = PIXEL_PRICE) {
   const me = chain.artists.get(from);
   let total = 0n;
-  for (const [pos] of pixels) { const v = chain.wall.get(String(pos)), p = v && readPixel(v); total += p && p.artist === me ? PIXEL_PRICE : stepPrice(pixelStep(p, height, leastStep(chain, height))); }
+  for (const [pos] of pixels) { const v = chain.wall.get(String(pos)), p = v && readPixel(v); total += p && p.artist === me ? one : stepPrice(pixelStep(p, height, leastStep(chain, height)), one); }
   return total;
 }
 export function checkPixels(pixels) {

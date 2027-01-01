@@ -1,4 +1,5 @@
 // Everything fronk.js can do. (fronk.js itself only starts this, and starts it again after an update.)
+import { keepLines } from './lines.js';
 import { requestSol } from './faucet.js';
 import { OreSeed } from './oreseed.js';
 import { OreNames } from './orenames.js';
@@ -86,7 +87,7 @@ const commands = {
 
   start: async () => {
     if (args.includes('--rebuild')) { const s = new Store(dataDir); s.lock(); s.setAside(); console.log('Reading the chain again from Solana. Your wallets are kept.'); }
-    const ore = new OreReader({ rpc: oreRpc, rps });
+    await keepLines(); const ore = new OreReader({ rpc: oreRpc, rps });
     await run(new FronkNode({ dir: dataDir, genesis: readGenesis(), ore, oreSeed: new OreSeed({ ore }), postRpc, postRps: rps, full: args.includes('--full'), lock: true, log, core, faucet: args.includes('--no-faucet') ? null : requestSol,
       // Next to the data folder and not in it, because this file is fine to pass on and that folder never is.
       oreNames: new OreNames({ file: path.join(path.dirname(path.resolve(dataDir)), 'ORE names.json'), seed: new URL('./ore-names.json', import.meta.url) }) }));
